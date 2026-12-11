@@ -104,6 +104,8 @@ data class DataPacket(
      * when the ack arrives, not when the packet is sent, so it stays absent for anything still enroute.
      */
     var ackProofStatus: Int = 0,
+    /** Network resolved when this message was received. Legacy packets may omit it. */
+    var meshProfile: MeshProfile? = null,
 ) {
 
     /** Parsed JenCore metadata, or null for an ordinary Meshtastic packet. */

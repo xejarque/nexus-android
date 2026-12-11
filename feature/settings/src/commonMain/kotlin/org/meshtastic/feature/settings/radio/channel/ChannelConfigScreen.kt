@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.feature.settings.radio.channel
 
 import androidx.compose.animation.AnimatedVisibility
@@ -53,10 +70,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.jetbrains.compose.resources.stringResource
 import org.meshtastic.core.model.Capabilities
 import org.meshtastic.core.model.Channel
+import org.meshtastic.core.model.util.isChannelPlaceholder
 import org.meshtastic.core.model.util.withOnWirePrecision
 import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.add
 import org.meshtastic.core.resources.cancel
+import org.meshtastic.core.resources.channel_slot_free
 import org.meshtastic.core.resources.channels
 import org.meshtastic.core.resources.press_and_drag
 import org.meshtastic.core.resources.send
@@ -164,6 +183,11 @@ private fun ChannelConfigScreen(
             settingsList.zip(settingsListInput).any { (item1, item2) -> item1 != item2 }
 
     var showEditChannelDialog: Int? by rememberSaveable { mutableStateOf(null) }
+    val firstFreeSlot =
+        (0 until maxChannels).firstOrNull { index ->
+            val slot = settingsListInput.getOrNull(index)
+            slot == null || (index > 0 && slot.isChannelPlaceholder())
+        }
     var showChannelLegendDialog by rememberSaveable { mutableStateOf(false) }
 
     if (showEditChannelDialog != null) {
@@ -171,16 +195,18 @@ private fun ChannelConfigScreen(
         EditChannelDialog(
             channelSettings = settingsListInput.getOrNull(index) ?: ChannelSettings.Builder().build(),
             modemPresetName = modemPresetName,
-            initialPskEditState = pskEditStatesInput.getOrElse(index) { ChannelPskEditState() },
+            initialPskEditState =
+            pskEditStatesInput.getOrNull(index)?.takeUnless {
+                index == firstFreeSlot || settingsListInput.getOrNull(index)?.isChannelPlaceholder() == true
+            } ?: ChannelPskEditState(canGeneratePskForName = true),
             primarySettings = settingsListInput.primaryFor(index),
             onAddClick = { settings, pskEditState ->
-                if (settingsListInput.size > index) {
-                    settingsListInput[index] = settings
-                    pskEditStatesInput[index] = pskEditState
-                } else {
-                    settingsListInput.add(settings)
-                    pskEditStatesInput.add(pskEditState)
+                while (settingsListInput.size <= index) {
+                    settingsListInput.add(ChannelSettings.Builder().build())
+                    pskEditStatesInput.add(ChannelPskEditState())
                 }
+                settingsListInput[index] = settings
+                pskEditStatesInput[index] = pskEditState
                 showEditChannelDialog = null
             },
             onDismissRequest = { showEditChannelDialog = null },
@@ -204,15 +230,9 @@ private fun ChannelConfigScreen(
             )
         },
         floatingActionButton = {
-            if (maxChannels > settingsListInput.size) {
+            if (enabled && firstFreeSlot != null) {
                 FloatingActionButton(
-                    onClick = {
-                        if (maxChannels > settingsListInput.size) {
-                            settingsListInput.add(Channel.default.settings)
-                            pskEditStatesInput.add(ChannelPskEditState(canGeneratePskForName = true))
-                            showEditChannelDialog = settingsListInput.lastIndex
-                        }
-                    },
+                    onClick = { showEditChannelDialog = firstFreeSlot },
                     modifier = Modifier.padding(16.dp),
                 ) {
                     Icon(MeshtasticIcons.Add, stringResource(Res.string.add))
@@ -253,19 +273,38 @@ private fun ChannelConfigScreen(
                             channel,
                             isDragging,
                         ->
-                        ChannelCard(
-                            index = index,
-                            title = channel.name.ifEmpty { modemPresetName },
-                            enabled = enabled,
-                            channelSettings = channel,
-                            loraConfig = loraConfig,
-                            onEditClick = { showEditChannelDialog = index },
-                            onDeleteClick = {
-                                settingsListInput.removeAt(index)
-                                pskEditStatesInput.removeAt(index)
-                            },
-                            sharesLocation = locationChannel == index,
-                        )
+                        if (index > 0 && channel.isChannelPlaceholder()) {
+                            androidx.compose.material3.TextButton(
+                                enabled = enabled,
+                                onClick = { showEditChannelDialog = index },
+                            ) {
+                                Text(stringResource(Res.string.channel_slot_free, index))
+                            }
+                        } else {
+                            ChannelCard(
+                                index = index,
+                                title = channel.name.ifEmpty { modemPresetName },
+                                enabled = enabled,
+                                channelSettings = channel,
+                                loraConfig = loraConfig,
+                                onEditClick = { showEditChannelDialog = index },
+                                onDeleteClick = {
+                                    settingsListInput[index] = ChannelSettings.Builder().build()
+                                    pskEditStatesInput[index] = ChannelPskEditState()
+                                },
+                                sharesLocation = locationChannel == index,
+                            )
+                        }
+                    }
+                    for (index in settingsListInput.size until maxChannels) {
+                        item {
+                            androidx.compose.material3.TextButton(
+                                enabled = enabled,
+                                onClick = { showEditChannelDialog = index },
+                            ) {
+                                Text(stringResource(Res.string.channel_slot_free, index))
+                            }
+                        }
                     }
                     item { Spacer(modifier = Modifier.weight(1f)) }
                     item {
@@ -292,7 +331,7 @@ private fun ChannelConfigScreen(
             }
 
             AnimatedVisibility(
-                visible = maxChannels > settingsListInput.size,
+                visible = firstFreeSlot != null,
                 modifier = Modifier.align(Alignment.BottomEnd),
                 enter =
                 slideInHorizontally(

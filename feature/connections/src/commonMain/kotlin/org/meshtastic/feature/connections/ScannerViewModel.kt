@@ -511,6 +511,9 @@ open class ScannerViewModel(
      * The `finally` that clears [_isBleScanning] is guarded by a generation counter so a stale cancellation from a
      * prior scan cannot reset the flag on this new scan's state.
      */
+    protected open fun scanBleRadios(scanner: BleScanner) =
+        scanner.scan(timeout = Duration.INFINITE, serviceUuid = MeshtasticBleConstants.SERVICE_UUID)
+
     fun startBleScan() {
         if (_isBleScanning.value || bleScanner == null || !bluetoothSupported || scanStartFailureCooldownActive.value) {
             return
@@ -529,26 +532,23 @@ open class ScannerViewModel(
         scanJob =
             safeLaunch(tag = "startBleScan") {
                 try {
-                    bleScanner
-                        .scan(timeout = Duration.INFINITE, serviceUuid = MeshtasticBleConstants.SERVICE_UUID)
-                        .flowOn(dispatchers.io)
-                        .collect { device ->
-                            scannedBleDevices.update { current ->
-                                val existing = current[device.address]
-                                // Replace if RSSI changed so the UI reflects the latest advertisement. Keep the same
-                                // instance otherwise to avoid unnecessary recomposition.
-                                if (existing != null && existing.rssi == device.rssi) {
-                                    current
-                                } else {
-                                    current + (device.address to device)
-                                }
+                    scanBleRadios(bleScanner).flowOn(dispatchers.io).collect { device ->
+                        scannedBleDevices.update { current ->
+                            val existing = current[device.address]
+                            // Replace if RSSI changed so the UI reflects the latest advertisement. Keep the same
+                            // instance otherwise to avoid unnecessary recomposition.
+                            if (existing != null && existing.rssi == device.rssi) {
+                                current
+                            } else {
+                                current + (device.address to device)
                             }
-                            if (device.address !in discoveryOrder.value) {
-                                discoveryOrder.update { it + device.address }
-                            }
-                            // A chooser pick is the selection: connect now, while the browser still has the device.
-                            if (bleScanner.picksDevice) onSelected(DeviceListEntry.Ble(device = device, bonded = false))
                         }
+                        if (device.address !in discoveryOrder.value) {
+                            discoveryOrder.update { it + device.address }
+                        }
+                        // A chooser pick is the selection: connect now, while the browser still has the device.
+                        if (bleScanner.picksDevice) onSelected(DeviceListEntry.Ble(device = device, bonded = false))
+                    }
                 } catch (ex: BleScanStartException) {
                     handleBleScanStartFailure(ex, generation)
                 } finally {

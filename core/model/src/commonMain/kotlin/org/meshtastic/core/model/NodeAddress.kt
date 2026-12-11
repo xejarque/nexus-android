@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.core.model
 
 import org.meshtastic.core.common.util.formatString
@@ -100,14 +117,14 @@ sealed class NodeAddress {
 @JvmInline
 value class ContactKey(val value: String) {
     /**
-     * The channel index if the key carries a leading channel digit, or `null` for a legacy unprefixed direct-message
+     * The channel index if the key carries a numeric channel prefix, or `null` for a legacy unprefixed direct-message
      * key or a retired conversation. Callers that must distinguish "channel 0" from "no channel prefix" (e.g. PKI vs
      * legacy DM routing) need this rather than [channel].
      */
     val channelOrNull: Int?
-        get() = if (isRetired) null else value.firstOrNull()?.takeIf { it.isDigit() }?.digitToInt()
+        get() = value.takeWhile { it in '0'..'9' }.toIntOrNull()
 
-    /** The channel index (first character). Returns 0 if the key is empty or has no channel digit. */
+    /** The channel index, or 0 if the key has no channel prefix. */
     val channel: Int
         get() = channelOrNull ?: 0
 
@@ -120,14 +137,14 @@ value class ContactKey(val value: String) {
         get() = if (isRetired) value.drop(1).takeWhile { it != ADDRESS_SEPARATOR } else null
 
     /**
-     * The node address portion: everything after the channel digit (or the retired token), or the whole key when there
+     * The node address portion: everything after the channel prefix (or the retired token), or the whole key when there
      * is no prefix at all. Empty if the key is empty.
      */
     val addressString: String
         get() =
             when {
                 isRetired -> value.dropWhile { it != ADDRESS_SEPARATOR }
-                channelOrNull != null -> value.substring(1)
+                channelOrNull != null -> value.dropWhile { it in '0'..'9' }
                 else -> value
             }
 

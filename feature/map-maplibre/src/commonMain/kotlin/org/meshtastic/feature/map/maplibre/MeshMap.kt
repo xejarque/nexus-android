@@ -85,9 +85,11 @@ import org.maplibre.spatialk.geojson.FeatureCollection
 import org.maplibre.spatialk.geojson.Point
 import org.maplibre.spatialk.geojson.Position
 import org.meshtastic.core.common.util.nowSeconds
+import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.Node
 import org.meshtastic.core.ui.component.Quality
 import org.meshtastic.core.ui.util.AircraftMapItem
+import org.meshtastic.core.ui.util.LocalMeshProfile
 import org.meshtastic.feature.map.BaseMapViewModel
 import org.meshtastic.feature.map.MapNodePolicy
 import org.meshtastic.feature.map.component.MapEngineUnavailable
@@ -175,7 +177,9 @@ fun rememberMeshMapState(
     aircraft: List<AircraftMapItem> = emptyList(),
 ): MapState {
     val nodes by viewModel.nodesWithPosition.collectAsStateWithLifecycle()
-    val waypoints by viewModel.waypoints.collectAsStateWithLifecycle()
+    val meshProfile = LocalMeshProfile.current
+    val allWaypoints by viewModel.waypoints.collectAsStateWithLifecycle()
+    val waypoints = if (meshProfile == MeshProfile.MESHCORE) emptyMap() else allWaypoints
     val filterState by viewModel.mapFilterStateFlow.collectAsStateWithLifecycle()
     val myNodeInfo by viewModel.myNodeInfo.collectAsStateWithLifecycle()
     val displayUnits by viewModel.displayUnits.collectAsStateWithLifecycle()
@@ -184,8 +188,8 @@ fun rememberMeshMapState(
     // The style block recomposes on every camera frame (it reads the viewport below); the mesh-wide filter should not.
     // `nowSeconds` is deliberately not a key: a packet arriving already changes the node list.
     val visibleNodes =
-        remember(nodes, filterState, myNodeInfo) {
-            MapNodePolicy.visibleNodes(nodes, filterState, nowSeconds, myNodeInfo?.myNodeNum)
+        remember(nodes, filterState, myNodeInfo, meshProfile) {
+            MapNodePolicy.visibleNodes(nodes, filterState, nowSeconds, myNodeInfo?.myNodeNum, meshProfile)
         }
 
     InstallRadarSmoothing()

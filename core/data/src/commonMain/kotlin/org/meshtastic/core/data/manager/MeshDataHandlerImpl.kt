@@ -45,6 +45,7 @@ import org.meshtastic.core.common.util.nowMillis
 import org.meshtastic.core.common.util.nowSeconds
 import org.meshtastic.core.model.AckInfo
 import org.meshtastic.core.model.Channel
+import org.meshtastic.core.model.ContactKey
 import org.meshtastic.core.model.DataPacket
 import org.meshtastic.core.model.MeshBeaconOffer
 import org.meshtastic.core.model.MessageStatus
@@ -52,6 +53,7 @@ import org.meshtastic.core.model.Node
 import org.meshtastic.core.model.NodeAddress
 import org.meshtastic.core.model.PacketDiagnostics
 import org.meshtastic.core.model.Reaction
+import org.meshtastic.core.model.conversationProfile
 import org.meshtastic.core.model.destination
 import org.meshtastic.core.model.effectiveLongName
 import org.meshtastic.core.model.geofence.activeWaypointPackets
@@ -95,6 +97,7 @@ import org.meshtastic.core.resources.error_duty_cycle
 import org.meshtastic.core.resources.getStringSuspend
 import org.meshtastic.core.resources.unknown_username
 import org.meshtastic.core.resources.waypoint_received
+import org.meshtastic.proto.ChannelSet
 import org.meshtastic.proto.MeshBeacon
 import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.Paxcount
@@ -550,7 +553,7 @@ class MeshDataHandlerImpl(
     ) {
         if (dataPacket.dataType !in PERSISTED_DATA_PORT_NUMBERS) return
         radioInterfaceService.launchSessionWork(scope, session) {
-            persistDataPacket(dataPacket, myNodeNum, updateNotification)
+            persistDataPacket(dataPacket, myNodeNum, updateNotification, session)
         }
     }
 
@@ -560,14 +563,27 @@ class MeshDataHandlerImpl(
      * packet's [DataPacket.dataType] is one of [PERSISTED_DATA_PORT_NUMBERS]. Split out from [rememberDataPacket] so
      * the waypoint path can gate persistence on a repository read within the same lease (see [handleWaypoint]).
      */
-    private suspend fun persistDataPacket(dataPacket: DataPacket, myNodeNum: Int, updateNotification: Boolean) {
+    private suspend fun persistDataPacket(
+        dataPacket: DataPacket,
+        myNodeNum: Int,
+        updateNotification: Boolean,
+        session: RadioSessionContext? = null,
+    ) {
         val fromLocal = dataPacket.isFromLocal(myNodeNum)
         val contactKey = dataPacket.contactKey(myNodeNum)
+        val sender = if (fromLocal) myNodeNum else NodeAddress.idToNum(dataPacket.from)
+
+        fun confirmTextStored() {
+            if (session != null && sender != null && dataPacket.dataType == PortNum.TEXT_MESSAGE_APP.value) {
+                radioInterfaceService.onTextStored(session, dataPacket.id, sender)
+            }
+        }
 
         packetRepository.value.apply {
             // Check for duplicates before inserting
             val existingPackets = findPacketsWithId(dataPacket.id)
             if (existingPackets.any { it.hasSameSenderAs(dataPacket, myNodeNum) }) {
+                confirmTextStored()
                 Logger.d {
                     "Skipping duplicate packet: packetId=${dataPacket.id} from=${dataPacket.from} " +
                         "to=${dataPacket.to} contactKey=$contactKey" +
@@ -578,8 +594,15 @@ class MeshDataHandlerImpl(
 
             // Check if message should be filtered
             val isFiltered = shouldFilterMessage(dataPacket, contactKey)
+            if (dataPacket.dataType == PortNum.TEXT_MESSAGE_APP.value) {
+                val key = ContactKey(contactKey)
+                val peer = nodeManager.getNodeById(key.addressString)
+                val channels = radioConfigRepository.channelSetFlow.firstOrNull() ?: ChannelSet.Builder().build()
+                dataPacket.meshProfile = channels.conversationProfile(key, peer, packet = dataPacket)
+            }
 
             insert(dataPacket, myNodeNum, contactKey, nowMillis, read = fromLocal || isFiltered, filtered = isFiltered)
+            confirmTextStored()
             if (!isFiltered) {
                 handlePacketNotification(dataPacket, contactKey, updateNotification)
             }

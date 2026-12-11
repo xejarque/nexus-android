@@ -91,6 +91,7 @@ data class PacketEntity(
             frequencyError = data.frequencyError,
             codingRate = data.codingRate,
             sfTier = data.sfTier,
+            meshProfile = data.meshProfile,
             jenCoreFlags = data.jenCoreFlags,
             jenCoreRelayNode = data.jenCoreRelayNode,
             jenCorePath = data.jenCorePath,

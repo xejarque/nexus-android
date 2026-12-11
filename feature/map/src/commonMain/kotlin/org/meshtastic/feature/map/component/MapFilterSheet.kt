@@ -84,6 +84,7 @@ import org.meshtastic.core.ui.icon.Lens
 import org.meshtastic.core.ui.icon.MeshtasticIcons
 import org.meshtastic.core.ui.icon.PinDrop
 import org.meshtastic.core.ui.icon.role
+import org.meshtastic.core.ui.util.LocalMeshProfile
 import org.meshtastic.feature.map.BaseMapViewModel
 import org.meshtastic.proto.Config
 
@@ -153,7 +154,9 @@ internal fun MapFilterSheetContent(filterState: BaseMapViewModel.MapFilterState,
         HorizontalDivider()
 
         SectionTitle(stringResource(Res.string.map_filter_nodes_title))
-        NodeKindChips(selected = filterState.nodeKind, onSelect = actions.onSelectNodeKind)
+        if (LocalMeshProfile.current == null) {
+            NodeKindChips(selected = filterState.nodeKind, onSelect = actions.onSelectNodeKind)
+        }
         NodeFilterToggles(filterState = filterState, actions = actions)
     }
 }

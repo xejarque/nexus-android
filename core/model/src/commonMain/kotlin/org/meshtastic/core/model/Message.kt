@@ -333,6 +333,7 @@ data class Message(
      */
     val sfTier: Int? = null,
     /** Nexus/JenCore packed flags (tag 65), or null for an ordinary Meshtastic packet. */
+    val meshProfile: MeshProfile? = null,
     val jenCoreFlags: Int? = null,
     /** Resolved low 16 bits of the last JenCore repeater (tag 66), or null when unresolved/absent. */
     val jenCoreRelayNode: Int? = null,

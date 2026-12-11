@@ -46,6 +46,7 @@ import org.koin.core.annotation.Single
 import org.meshtastic.core.common.util.DEFAULT_MESHVVIEW_BASE_URL
 import org.meshtastic.core.di.CoroutineDispatchers
 import org.meshtastic.core.model.DeviceType
+import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.prefs.cachedFlow
 import org.meshtastic.core.prefs.di.UiDataStore
 import org.meshtastic.core.prefs.store.PrefsSnapshot
@@ -202,6 +203,32 @@ class UiPrefsImpl(private val dataStore: UiDataStore, dispatchers: CoroutineDisp
             dataStore.edit { prefs ->
                 val kept = prefs[KEY_NEXUS_FAVOURITE_COMMANDS].toCommandList().filterNot { it == entry }
                 prefs[KEY_NEXUS_FAVOURITE_COMMANDS] = (if (favourite) kept + entry else kept).joinToString("\n")
+            }
+        }
+    }
+
+    override val meshProfile: StateFlow<MeshProfile> =
+        dataStore.data
+            .map { prefs ->
+                MeshProfile.entries.firstOrNull { it.name == prefs[KEY_MESH_PROFILE] } ?: MeshProfile.MESHTASTIC
+            }
+            .stateIn(scope, SharingStarted.Eagerly, MeshProfile.MESHTASTIC)
+
+    override fun setMeshProfile(profile: MeshProfile) {
+        scope.launch { dataStore.edit { it[KEY_MESH_PROFILE] = profile.name } }
+    }
+
+    override val meshCoreCatalog =
+        dataStore.data
+            .map { it[KEY_MESH_CORE_CATALOG].toCommandList().toSet() }
+            .stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    override fun setMeshCoreCatalogEntry(name: String, saved: Boolean) {
+        val entry = name.toCommandEntry() ?: return
+        scope.launch {
+            dataStore.edit { prefs ->
+                val names = prefs[KEY_MESH_CORE_CATALOG].toCommandList().toSet()
+                prefs[KEY_MESH_CORE_CATALOG] = (if (saved) names + entry else names - entry).joinToString("\n")
             }
         }
     }
@@ -468,6 +495,8 @@ class UiPrefsImpl(private val dataStore: UiDataStore, dispatchers: CoroutineDisp
         val KEY_NEXUS_CHANNEL_NAME = stringPrefsKey("nexus-channel-name")
         val KEY_NEXUS_COMMAND_HISTORY = stringPrefsKey("nexus-command-history")
         val KEY_NEXUS_FAVOURITE_COMMANDS = stringPrefsKey("nexus-favourite-commands")
+        val KEY_MESH_PROFILE = stringPrefsKey("mesh-profile")
+        val KEY_MESH_CORE_CATALOG = stringPrefsKey("meshcore-catalog")
         val KEY_MESHCORE_REGIONS = stringPrefsKey("meshcore-regions")
         val KEY_SCHEDULED_SENDS = stringPrefsKey("scheduled-sends")
         val KEY_REMEMBERED_RADIOS = stringPrefsKey("remembered-radios")

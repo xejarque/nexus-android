@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.core.ui.component
 
 import androidx.compose.material3.AlertDialog
@@ -31,6 +48,7 @@ import org.meshtastic.core.model.DeviceVersion
 import org.meshtastic.core.model.FirmwareCheckStatus
 import org.meshtastic.core.model.FirmwareGate
 import org.meshtastic.core.model.gate
+import org.meshtastic.core.model.isMeshCoreCompanionVersion
 import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.disconnect
 import org.meshtastic.core.resources.firmware_gate_message
@@ -51,7 +69,7 @@ fun FirmwareVersionCheck(viewModel: UIViewModel, isFirmwareUpdateOpen: Boolean, 
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
     val myNodeInfo by viewModel.myNodeInfo.collectAsStateWithLifecycle()
 
-    val myFirmwareVersion = myNodeInfo?.firmwareVersion
+    val myFirmwareVersion = myNodeInfo?.firmwareVersion?.takeUnless { it.isMeshCoreCompanionVersion() }
 
     val firmwareEdition by viewModel.firmwareEdition.collectAsStateWithLifecycle(null)
 

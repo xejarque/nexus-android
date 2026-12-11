@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.core.ui.component
 
 import androidx.compose.animation.AnimatedVisibility
@@ -22,7 +39,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +57,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -54,10 +71,12 @@ import org.jetbrains.compose.resources.vectorResource
 import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.DeviceType
 import org.meshtastic.core.model.MeshActivity
+import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.navigation.ContactsRoute
 import org.meshtastic.core.navigation.MultiBackstack
 import org.meshtastic.core.navigation.NodesRoute
 import org.meshtastic.core.navigation.TopLevelDestination
+import org.meshtastic.core.navigation.replaceAll
 import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.connected
 import org.meshtastic.core.resources.connecting
@@ -66,6 +85,7 @@ import org.meshtastic.core.resources.disconnected
 import org.meshtastic.core.resources.node_restarting
 import org.meshtastic.core.resources.reconnecting
 import org.meshtastic.core.ui.navigation.icon
+import org.meshtastic.core.ui.util.LocalMeshProfile
 import org.meshtastic.core.ui.viewmodel.UIViewModel
 
 /**
@@ -87,7 +107,8 @@ fun MeshtasticNavigationSuite(
     val connectionState by uiViewModel.connectionState.collectAsStateWithLifecycle()
     val nodeRestartExpected by uiViewModel.nodeRestartExpected.collectAsStateWithLifecycle()
     val watchdogReconnectInFlight by uiViewModel.watchdogReconnectInFlight.collectAsStateWithLifecycle()
-    val unreadMessageCount by uiViewModel.unreadMessageCount.collectAsStateWithLifecycle()
+    val meshProfile by uiViewModel.meshProfile.collectAsStateWithLifecycle()
+    val unreadByProfile by uiViewModel.unreadByProfile.collectAsStateWithLifecycle()
     val selectedDevice by uiViewModel.currentDeviceAddressFlow.collectAsStateWithLifecycle()
 
     val adaptiveInfo = currentWindowAdaptiveInfoV2()
@@ -116,7 +137,7 @@ fun MeshtasticNavigationSuite(
                             connectionState = connectionState,
                             nodeRestartExpected = nodeRestartExpected,
                             watchdogReconnectInFlight = watchdogReconnectInFlight,
-                            unreadMessageCount = unreadMessageCount,
+                            unreadMessageCount = unreadByProfile[meshProfile] ?: 0,
                             selectedDevice = selectedDevice,
                             meshActivityFlow = uiViewModel.meshActivity,
                         )
@@ -131,9 +152,39 @@ fun MeshtasticNavigationSuite(
             }
         },
     ) {
-        Row { content() }
+        MeshProfileContent(
+            selected = meshProfile,
+            unread = unreadByProfile,
+            showSelector = topLevelDestination in meshProfileTabs,
+            onSelect = { profile ->
+                if (profile != meshProfile) {
+                    meshProfileTabs.forEach { tab ->
+                        multiBackstack.backStacks[tab.route]?.replaceAll(listOf(tab.route))
+                    }
+                    uiViewModel.setMeshProfile(profile)
+                }
+            },
+            content = content,
+        )
     }
 }
+
+@Composable
+private fun MeshProfileContent(
+    selected: MeshProfile,
+    unread: Map<MeshProfile, Int>,
+    showSelector: Boolean,
+    onSelect: (MeshProfile) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val selector: (@Composable () -> Unit)? =
+        if (showSelector) ({ MeshProfileSelector(selected, unread, onSelect) }) else null
+    CompositionLocalProvider(LocalMeshProfile provides selected, LocalMeshProfileSelector provides selector) {
+        content()
+    }
+}
+
+private val meshProfileTabs = setOf(TopLevelDestination.Messages, TopLevelDestination.Nodes, TopLevelDestination.Map)
 
 /**
  * A bottom bar on compact widths and in tabletop posture, a rail everywhere else. Unlike

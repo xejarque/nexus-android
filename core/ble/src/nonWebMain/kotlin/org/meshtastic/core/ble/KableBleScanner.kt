@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.core.ble
 
 import com.juul.kable.Advertisement
@@ -38,6 +55,8 @@ internal sealed interface KableScanFilter {
     data class Address(val value: String) : KableScanFilter
 
     data class ServiceUuid(val value: Uuid) : KableScanFilter
+
+    data object MeshRadioServices : KableScanFilter
 }
 
 internal data class KableScanResult(val identifier: String, val name: String?, val advertisement: Advertisement?)
@@ -80,8 +99,16 @@ open class KableBleScanner(private val loggingConfig: BleLoggingConfig) : BleSca
             logging { applyConfig(loggingConfig) }
             when (filter) {
                 KableScanFilter.None -> Unit
+
                 is KableScanFilter.Address -> filters { match { address = filter.value } }
+
                 is KableScanFilter.ServiceUuid -> filters { match { services = listOf(filter.value) } }
+
+                KableScanFilter.MeshRadioServices ->
+                    filters {
+                        match { services = listOf(MeshtasticBleConstants.SERVICE_UUID) }
+                        match { services = listOf(MeshCoreBle.service) }
+                    }
             }
         }
         return scanner.advertisements.map(Advertisement::toScanResult)
@@ -90,10 +117,21 @@ open class KableBleScanner(private val loggingConfig: BleLoggingConfig) : BleSca
     // ThrowsCount: three deliberate rethrow paths, one per exception family Kable can surface here — cancellation
     // (must propagate untouched), UnmetRequirementException (an IOException) and IllegalStateException. They have no
     // common supertype below Exception, so merging them would mean catching Exception broadly instead.
-    @Suppress("ThrowsCount")
-    override fun scan(timeout: Duration, serviceUuid: Uuid?, address: String?): Flow<BleDevice> {
-        val nativeFilter = resolveKableScanFilter(serviceUuid = serviceUuid, address = address)
+    override fun scan(timeout: Duration, serviceUuid: Uuid?, address: String?): Flow<BleDevice> =
+        scan(timeout, resolveKableScanFilter(serviceUuid = serviceUuid, address = address), address)
 
+    override fun scanMeshRadios(timeout: Duration, address: String?): Flow<BleDevice> {
+        val filter =
+            if (address != null && supportsNativeAddressScanFilter) {
+                KableScanFilter.Address(address)
+            } else {
+                KableScanFilter.MeshRadioServices
+            }
+        return scan(timeout, filter, address)
+    }
+
+    @Suppress("ThrowsCount")
+    private fun scan(timeout: Duration, nativeFilter: KableScanFilter, address: String?): Flow<BleDevice> {
         // Kable's Scanner doesn't enforce timeout internally, it runs until the Flow is cancelled.
         // By wrapping it in a channelFlow with a timeout, we enforce the BleScanner contract cleanly.
         return channelFlow {

@@ -124,6 +124,11 @@ class PacketRepositoryImpl(private val dbManager: DatabaseProvider, private val 
         .observeCurrentDb("PacketRepository.getUnreadCountTotal") { db -> db.packetDao().getUnreadCountTotal() }
         .retryOnDbPoolFailure("PacketRepository.getUnreadCountTotal")
 
+    override fun getUnreadCounts(): Flow<Map<String, Int>> = dbManager
+        .observeCurrentDb("PacketRepository.getUnreadCounts") { db -> db.packetDao().getUnreadCounts() }
+        .retryOnDbPoolFailure("PacketRepository.getUnreadCounts")
+        .map { rows -> rows.associate { it.contactKey to it.unreadCount } }
+
     // One-shot writes go through withDb so they register with the cross-transport merge drain barrier. The callback
     // is never replayed after it starts; callers needing retries must make that policy explicit where idempotency is
     // known. One-shot reads use withReadDb, long-lived flows observeCurrentDb; only Paging factories read currentDb.
@@ -131,6 +136,12 @@ class PacketRepositoryImpl(private val dbManager: DatabaseProvider, private val 
     override suspend fun clearUnreadCount(contact: String, timestamp: Long) {
         withContext(dispatchers.io + NonCancellable) {
             dbManager.withDb { it.packetDao().clearUnreadCount(contact, timestamp) }
+        }
+    }
+
+    override suspend fun clearUnreadCounts(contacts: List<String>, timestamp: Long) {
+        withContext(dispatchers.io + NonCancellable) {
+            dbManager.withDb { it.packetDao().clearUnreadCounts(contacts, timestamp) }
         }
     }
 

@@ -616,7 +616,7 @@ class CommandSenderImpl(
         var publicKey: ByteString = ByteString.EMPTY
         var actualChannel = channel
 
-        if (channel == NodeAddress.PKC_CHANNEL_INDEX) {
+        if (channel == NodeAddress.PKC_CHANNEL_INDEX && to != NodeAddress.NODENUM_BROADCAST) {
             pkiEncrypted = true
             val destNode = nodeManager.nodeDBbyNodeNum[to]
             // Resolve the public key using the same fallback as Node.hasPKC:

@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.core.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
@@ -32,6 +49,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
@@ -42,16 +60,21 @@ import org.jetbrains.compose.resources.StringResource
 import org.koin.core.annotation.KoinViewModel
 import org.meshtastic.core.common.util.CommonUri
 import org.meshtastic.core.model.ConnectionState
+import org.meshtastic.core.model.ContactKey
 import org.meshtastic.core.model.EventFirmwareEdition
 import org.meshtastic.core.model.MeshActivity
+import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.MyNodeInfo
+import org.meshtastic.core.model.NodeAddress
 import org.meshtastic.core.model.TracerouteMapAvailability
 import org.meshtastic.core.model.asDeviceVersion
+import org.meshtastic.core.model.conversationProfile
 import org.meshtastic.core.model.evaluateTracerouteMapAvailability
 import org.meshtastic.core.model.service.TracerouteResponse
 import org.meshtastic.core.model.util.MESHTASTIC_HOST
 import org.meshtastic.core.model.util.dispatchMeshtasticUri
 import org.meshtastic.core.model.util.isOtaStatusNotification
+import org.meshtastic.core.navigation.ContactsRoute
 import org.meshtastic.core.navigation.DeepLinkRouter
 import org.meshtastic.core.repository.EventFirmwareRepository
 import org.meshtastic.core.repository.FirmwareReleaseRepository
@@ -63,6 +86,7 @@ import org.meshtastic.core.repository.MeshNotificationManager
 import org.meshtastic.core.repository.NodeRepository
 import org.meshtastic.core.repository.NodeRestartTracker
 import org.meshtastic.core.repository.PacketRepository
+import org.meshtastic.core.repository.RadioConfigRepository
 import org.meshtastic.core.repository.RadioController
 import org.meshtastic.core.repository.RadioInterfaceService
 import org.meshtastic.core.repository.ServiceRepository
@@ -102,7 +126,8 @@ class UIViewModel(
     private val firmwareUpdateStatusRepository: FirmwareUpdateStatusRepository,
     private val uiPrefs: UiPrefs,
     private val serviceNotifications: MeshNotificationManager,
-    packetRepository: PacketRepository,
+    private val packetRepository: PacketRepository,
+    private val radioConfigRepository: RadioConfigRepository,
     val alertManager: AlertManager,
     val snackbarManager: SnackbarManager,
     nodeRestartTracker: NodeRestartTracker,
@@ -151,7 +176,26 @@ class UIViewModel(
         // Try navigation routing first
         val navKeys = DeepLinkRouter.route(uri)
         if (navKeys != null) {
-            _navigationDeepLink.tryEmit(navKeys)
+            val conversation = navKeys.lastOrNull() as? ContactsRoute.Messages
+            if (conversation == null) {
+                _navigationDeepLink.tryEmit(navKeys)
+            } else {
+                safeLaunch(tag = "openConversation") {
+                    val key = ContactKey(conversation.contactKey)
+                    val channels = radioConfigRepository.channelSetFlow.first()
+                    val retiredName =
+                        if (key.isRetired) {
+                            packetRepository.getContactSettings().first()[key.value]?.displayName
+                        } else {
+                            null
+                        }
+                    val packet = packetRepository.getContacts().first()[key.value]
+                    setMeshProfile(
+                        channels.conversationProfile(key, nodeDB.getNode(key.addressString), retiredName, packet),
+                    )
+                    _navigationDeepLink.emit(navKeys)
+                }
+            }
             return
         }
 
@@ -276,8 +320,27 @@ class UIViewModel(
         safeLaunch(tag = "setDeviceAddress") { radioController.setDeviceAddress(address) }
     }
 
-    val unreadMessageCount =
-        packetRepository.getUnreadCountTotal().map { it.coerceAtLeast(0) }.stateInWhileSubscribed(initialValue = 0)
+    val meshProfile = uiPrefs.meshProfile
+
+    fun setMeshProfile(profile: MeshProfile) = uiPrefs.setMeshProfile(profile)
+
+    val unreadByProfile =
+        combine(
+            packetRepository.getUnreadCounts(),
+            radioConfigRepository.channelSetFlow,
+            nodeDB.nodeDBbyNum,
+            packetRepository.getContactSettings(),
+            packetRepository.getContacts(),
+        ) { counts, channels, nodes, settings, packets ->
+            counts.entries
+                .groupingBy { (contact, _) ->
+                    val key = ContactKey(contact)
+                    val node = (key.address as? NodeAddress.ByNum)?.num?.let(nodes::get)
+                    channels.conversationProfile(key, node, settings[contact]?.displayName, packets[contact])
+                }
+                .fold(0) { count, entry -> count + entry.value }
+        }
+            .stateInWhileSubscribed(initialValue = emptyMap())
 
     // hardware info about our local device (can be null)
     val myNodeInfo: StateFlow<MyNodeInfo?>

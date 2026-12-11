@@ -14,10 +14,28 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.core.repository
 
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import org.meshtastic.core.model.ContactSettings
 import org.meshtastic.core.model.DataPacket
 import org.meshtastic.core.model.Message
@@ -73,11 +91,20 @@ interface PacketRepository {
     /** Reactive flow of the total unread message count across all conversations. */
     fun getUnreadCountTotal(): Flow<Int>
 
+    /** Unread text messages grouped by conversation in the selected radio's database. */
+    fun getUnreadCounts(): Flow<Map<String, Int>> = getContacts().map { contacts ->
+        contacts.keys.associateWith { getUnreadCount(it) }
+    }
+
     /** Clears the unread status for messages in a conversation up to the given timestamp. */
     suspend fun clearUnreadCount(contact: String, timestamp: Long)
 
     /** Clears the unread status for all messages across all conversations. */
     suspend fun clearAllUnreadCounts()
+
+    suspend fun clearUnreadCounts(contacts: List<String>, timestamp: Long) {
+        contacts.forEach { clearUnreadCount(it, timestamp) }
+    }
 
     /** Updates the identifier of the last read message in a conversation. */
     suspend fun updateLastReadMessage(contact: String, messageUuid: Long, lastReadTimestamp: Long)

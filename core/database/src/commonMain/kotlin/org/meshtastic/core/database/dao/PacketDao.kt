@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.core.database.dao
 
 import androidx.paging.PagingSource
@@ -145,6 +162,23 @@ interface PacketDao {
     """,
     )
     fun getUnreadCountTotal(): Flow<Int>
+
+    data class ConversationUnreadCount(val contactKey: String, val unreadCount: Int)
+
+    @Query(
+        """
+    SELECT contact_key AS contactKey, COUNT(*) AS unreadCount FROM packet
+    WHERE (myNodeNum = 0 OR myNodeNum = (SELECT myNodeNum FROM my_node))
+        AND port_num = 1 AND read = 0 AND filtered = 0
+    GROUP BY contact_key
+    """,
+    )
+    fun getUnreadCounts(): Flow<List<ConversationUnreadCount>>
+
+    @Transaction
+    suspend fun clearUnreadCounts(contacts: List<String>, timestamp: Long) {
+        contacts.forEach { clearUnreadCount(it, timestamp) }
+    }
 
     @Query(
         """

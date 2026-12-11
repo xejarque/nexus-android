@@ -145,7 +145,6 @@ class NodeListViewModel(
                 onlyEncrypted = prefs.onlyEncrypted,
                 excludeMqtt = prefs.excludeMqtt,
                 excludeUnheard = prefs.excludeUnheard && unheardAllowed,
-                onlyJenCore = prefs.onlyJenCore,
                 excludedRoles = prefs.excludedRoles,
             )
         }

@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.meshtastic.core.model.DeviceAddress
 import org.meshtastic.core.model.DeviceType
 import org.meshtastic.core.model.InterfaceId
+import org.meshtastic.core.model.MeshProfile
 
 /** Reactive interface for analytics-related preferences. */
 interface AnalyticsPrefs {
@@ -184,7 +185,15 @@ interface UiPrefs {
     fun setNexusFavouriteCommand(command: String, favourite: Boolean)
 
     /** MeshCore region names (with `#`) the user saved from a region scan, tried on every scoped flood. */
+    val meshCoreCatalog: StateFlow<Set<String>>
+
+    fun setMeshCoreCatalogEntry(name: String, saved: Boolean)
+
     val meshCoreRegions: StateFlow<List<String>>
+
+    val meshProfile: StateFlow<MeshProfile>
+
+    fun setMeshProfile(profile: MeshProfile)
 
     fun setMeshCoreRegions(names: List<String>)
 

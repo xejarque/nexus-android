@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.feature.messaging.ui.contact
 
 import androidx.compose.foundation.background
@@ -83,6 +100,7 @@ import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.Contact
 import org.meshtastic.core.model.ContactKey
 import org.meshtastic.core.model.ContactSettings
+import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.util.TimeConstants
 import org.meshtastic.core.model.util.formatMuteRemainingTime
 import org.meshtastic.core.resources.Res
@@ -140,6 +158,7 @@ import org.meshtastic.core.ui.icon.MeshtasticIcons
 import org.meshtastic.core.ui.icon.SelectAll
 import org.meshtastic.core.ui.icon.VolumeMute
 import org.meshtastic.core.ui.icon.VolumeUp
+import org.meshtastic.core.ui.util.LocalMeshProfile
 import org.meshtastic.core.ui.util.parseDeepLinkOrInvalid
 import org.meshtastic.core.ui.util.rememberShowToastResource
 import org.meshtastic.proto.ChannelSet
@@ -162,15 +181,22 @@ fun ContactsScreen(
     val scope = rememberCoroutineScope()
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
     val ourNode by viewModel.ourNodeInfo.collectAsStateWithLifecycle()
-    var showMuteDialog by rememberSaveable { mutableStateOf(false) }
-    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
+    val meshProfile = LocalMeshProfile.current
+    var showMeshCoreCatalog by rememberSaveable(meshProfile) { mutableStateOf(false) }
+    if (showMeshCoreCatalog) MeshCoreCatalogDialog { showMeshCoreCatalog = false }
+    var showMuteDialog by rememberSaveable(meshProfile) { mutableStateOf(false) }
+    var showDeleteDialog by rememberSaveable(meshProfile) { mutableStateOf(false) }
 
     // State for managing selected contacts
-    val selectedContactKeys = remember { mutableStateListOf<String>() }
-    val isSelectionModeActive by remember { derivedStateOf { selectedContactKeys.isNotEmpty() } }
+    val selectedContactKeys = remember(meshProfile) { mutableStateListOf<String>() }
+    val isSelectionModeActive by remember(meshProfile) { derivedStateOf { selectedContactKeys.isNotEmpty() } }
 
     // State for contacts list. Channel placeholders (empty broadcast channels) are already merged in by the VM.
-    val contacts by viewModel.contactList.collectAsStateWithLifecycle()
+    val allContacts by viewModel.contactList.collectAsStateWithLifecycle()
+    val contacts =
+        remember(allContacts, meshProfile) {
+            allContacts.filter { meshProfile == null || it.meshProfile == meshProfile }
+        }
     val channels by viewModel.channels.collectAsStateWithLifecycle()
 
     val contactsListState = rememberLazyListState()
@@ -186,13 +212,13 @@ fun ContactsScreen(
 
     // selectedContactKeys is mutated in place, so as a remember key it never changes; read it as state instead.
     val selectedContacts by
-        remember(contacts) { derivedStateOf { contacts.filter { it.contactKey in selectedContactKeys } } }
+        remember(contacts, meshProfile) { derivedStateOf { contacts.filter { it.contactKey in selectedContactKeys } } }
     // Get message count directly from repository for selected contacts
     var selectedCount by remember { mutableIntStateOf(0) }
     LaunchedEffect(selectedContactKeys.size, selectedContactKeys.joinToString(",")) {
         selectedCount = viewModel.getTotalMessageCount(selectedContactKeys.toList())
     }
-    var pendingSwipeDelete by remember { mutableStateOf<Contact?>(null) }
+    var pendingSwipeDelete by remember(meshProfile) { mutableStateOf<Contact?>(null) }
     LaunchedEffect(pendingSwipeDelete) {
         val contact = pendingSwipeDelete ?: return@LaunchedEffect
         selectedContactKeys.clear()
@@ -255,15 +281,18 @@ fun ContactsScreen(
                 canNavigateUp = false,
                 onNavigateUp = {},
                 actions = {
+                    if (meshProfile == MeshProfile.MESHCORE) {
+                        MeshCoreCatalogButton { showMeshCoreCatalog = true }
+                    }
                     IconButton(onClick = onNavigateToFilterSettings) {
                         Icon(
                             MeshtasticIcons.FilterList,
                             contentDescription = stringResource(Res.string.filter_settings),
                         )
                     }
-                    val unreadCountTotal by viewModel.unreadCountTotal.collectAsStateWithLifecycle(0)
-                    if (unreadCountTotal > 0) {
-                        IconButton(onClick = { viewModel.markAllAsRead() }) {
+                    val total by viewModel.unreadCountTotal.collectAsStateWithLifecycle()
+                    if (if (meshProfile == null) total > 0 else contacts.any { it.unreadCount > 0 }) {
+                        IconButton(onClick = { viewModel.markAllAsRead(contacts) }) {
                             Icon(
                                 MeshtasticIcons.MarkChatRead,
                                 contentDescription = stringResource(Res.string.mark_as_read),

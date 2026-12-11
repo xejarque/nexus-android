@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.core.ui.util
 
 import androidx.compose.runtime.Composable
@@ -75,18 +92,22 @@ fun MeshPacket.toPosition(): Position? {
  */
 fun getChannelList(new: List<ChannelSettings>, old: List<ChannelSettings>): List<Channel> = buildList {
     for (i in 0..maxOf(old.lastIndex, new.lastIndex)) {
-        if (old.getOrNull(i) != new.getOrNull(i)) {
+        val previous = old.getOrNull(i)
+        val current = new.getOrNull(i)
+        val oldSlot = previous?.takeUnless { i > 0 && it.isChannelPlaceholder() }
+        val newSlot = current?.takeUnless { i > 0 && it.isChannelPlaceholder() }
+        if (oldSlot != newSlot) {
             add(
                 Channel.Builder()
                     .also { wb ->
                         wb.role =
-                            when (i) {
-                                0 -> Channel.Role.PRIMARY
-                                in 1..new.lastIndex -> Channel.Role.SECONDARY
-                                else -> Channel.Role.DISABLED
+                            when {
+                                i == 0 -> Channel.Role.PRIMARY
+                                newSlot == null -> Channel.Role.DISABLED
+                                else -> Channel.Role.SECONDARY
                             }
                         wb.index = i
-                        wb.settings = new.getOrNull(i) ?: ChannelSettings.Builder().build()
+                        wb.settings = newSlot ?: ChannelSettings.Builder().build()
                     }
                     .build(),
             )

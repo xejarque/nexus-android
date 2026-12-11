@@ -91,6 +91,7 @@ import org.meshtastic.core.ui.icon.Lock
 import org.meshtastic.core.ui.icon.MeshtasticIcons
 import org.meshtastic.core.ui.icon.Sort
 import org.meshtastic.core.ui.theme.StatusColors.StatusGreen
+import org.meshtastic.core.ui.util.LocalMeshProfile
 import org.meshtastic.proto.Config
 
 /**
@@ -285,11 +286,13 @@ private fun NodeSortButton(
                 onClick = toggles.onToggleExcludeUnheard,
             )
 
-            DropdownMenuCheck(
-                text = stringResource(Res.string.node_filter_only_jencore),
-                checked = toggles.onlyJenCore,
-                onClick = toggles.onToggleOnlyJenCore,
-            )
+            if (LocalMeshProfile.current == null) {
+                DropdownMenuCheck(
+                    text = stringResource(Res.string.node_filter_only_jencore),
+                    checked = toggles.onlyJenCore,
+                    onClick = toggles.onToggleOnlyJenCore,
+                )
+            }
 
             DropdownMenuTitle(text = stringResource(Res.string.node_filter_roles))
             // Deprecated slots are still values on the wire, so a node can report one and has to be filterable.

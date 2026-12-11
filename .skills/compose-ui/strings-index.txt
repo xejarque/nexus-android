@@ -249,6 +249,7 @@ channel_import_uplink
 channel_import_waiting_for_radio
 channel_invalid
 channel_name
+channel_slot_free
 channel_slots_full
 channel_slots_uncheck_new
 channel_slots_used
@@ -1663,6 +1664,9 @@ mesh_link_source_neighbor
 mesh_link_source_traceroute
 mesh_map_location
 mesh_map_location_description
+mesh_profile_mc
+mesh_profile_mt
+mesh_profile_unread
 ### MESHCORE ###
 meshcore_admin_airtime
 meshcore_admin_answered_at
@@ -1730,6 +1734,9 @@ meshcore_admin_trust_title
 meshcore_admin_unreadable
 meshcore_admin_uptime
 meshcore_admin_waiting
+meshcore_catalog
+meshcore_catalog_description
+meshcore_catalog_remove
 ### MESHTASTIC ###
 meshtastic
 meshtastic_alerts_notifications

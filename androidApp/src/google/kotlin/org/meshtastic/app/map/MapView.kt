@@ -178,6 +178,7 @@ import org.meshtastic.core.common.util.NumberFormatter
 import org.meshtastic.core.common.util.ioDispatcher
 import org.meshtastic.core.common.util.nowMillis
 import org.meshtastic.core.common.util.nowSeconds
+import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.Node
 import org.meshtastic.core.model.TracerouteOverlay
 import org.meshtastic.core.model.effectiveLongName
@@ -221,6 +222,7 @@ import org.meshtastic.core.ui.icon.MeshtasticIcons
 import org.meshtastic.core.ui.theme.TracerouteColors
 import org.meshtastic.core.ui.util.ActiveWhileStarted
 import org.meshtastic.core.ui.util.KeepScreenOn
+import org.meshtastic.core.ui.util.LocalMeshProfile
 import org.meshtastic.core.ui.util.PermissionStatus
 import org.meshtastic.core.ui.util.formatAgo
 import org.meshtastic.core.ui.util.formatPositionTime
@@ -559,11 +561,13 @@ fun MapView(
 
     // --- Node & waypoint data ---
     val allNodes by mapViewModel.nodesWithPosition.collectAsStateWithLifecycle(listOf())
-    val waypoints by mapViewModel.waypoints.collectAsStateWithLifecycle(emptyMap())
+    val meshProfile = LocalMeshProfile.current
+    val allWaypoints by mapViewModel.waypoints.collectAsStateWithLifecycle(emptyMap())
+    val waypoints = if (meshProfile == MeshProfile.MESHCORE) emptyMap() else allWaypoints
     val displayableWaypoints = waypoints.values.mapNotNull { it.waypoint }
     val selectedWaypointId by mapViewModel.selectedWaypointId.collectAsStateWithLifecycle()
 
-    val filteredNodes = MapNodePolicy.visibleNodes(allNodes, mapFilterState, nowSeconds, ourNodeInfo?.num)
+    val filteredNodes = MapNodePolicy.visibleNodes(allNodes, mapFilterState, nowSeconds, ourNodeInfo?.num, meshProfile)
 
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current

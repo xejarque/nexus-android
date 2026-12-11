@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.feature.connections
 
 import androidx.lifecycle.viewModelScope
@@ -24,6 +41,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
+import org.meshtastic.core.ble.BleScanner
 import org.meshtastic.core.ble.BluetoothRepository
 import org.meshtastic.core.model.util.anonymize
 import org.meshtastic.core.network.repository.NetworkRepository
@@ -42,6 +60,7 @@ import org.meshtastic.feature.connections.data.RecentAddressesSource
 import org.meshtastic.feature.connections.model.AndroidUsbDeviceData
 import org.meshtastic.feature.connections.model.DeviceListEntry
 import org.meshtastic.feature.connections.model.GetDiscoveredDevicesUseCase
+import kotlin.time.Duration
 
 @KoinViewModel(binds = [ScannerViewModel::class])
 @Suppress("LongParameterList", "TooManyFunctions")
@@ -74,6 +93,8 @@ class AndroidScannerViewModel(
     bluetoothSupported = bluetoothRepository.isSupported,
     usbSupported = usbRepository.isSupported,
 ) {
+    override fun scanBleRadios(scanner: BleScanner) = scanner.scanMeshRadios(timeout = Duration.INFINITE)
+
     override fun requestBonding(entry: DeviceListEntry.Ble, pin: String?) {
         Logger.i { "Starting bonding for ${entry.device.address.anonymize}" }
         viewModelScope.launch {

@@ -282,6 +282,7 @@
     <string name="channel_import_waiting_for_radio">Your radio's channels haven't loaded yet. You can import once they do.</string>
     <string name="channel_invalid">This Channel URL is invalid and can not be used</string>
     <string name="channel_name">Channel Name</string>
+    <string name="channel_slot_free">Slot %1$d · Free</string>
     <plurals name="channel_slots_full">
         <item quantity="one">Your radio holds %2$d channels. Uncheck %1$d channel to make room. Unchecking a channel already on your radio removes it.</item>
         <item quantity="other">Your radio holds %2$d channels. Uncheck %1$d channels to make room. Unchecking a channel already on your radio removes it.</item>
@@ -1723,6 +1724,9 @@
     <string name="mesh_link_source_traceroute">Traceroutes</string>
     <string name="mesh_map_location">Mesh Map Location</string>
     <string name="mesh_map_location_description">Enables the blue location dot for your phone in the mesh map.</string>
+    <string name="mesh_profile_mc">MC</string>
+    <string name="mesh_profile_mt">MT</string>
+    <string name="mesh_profile_unread">%1$s, unread messages %2$d</string>
     <!-- MESHCORE -->
     <string name="meshcore_admin_airtime">Airtime TX / RX</string>
     <string name="meshcore_admin_answered_at">Answered %1$s</string>
@@ -1790,6 +1794,9 @@
     <string name="meshcore_admin_unreadable">The answer could not be read.</string>
     <string name="meshcore_admin_uptime">Uptime</string>
     <string name="meshcore_admin_waiting">Waiting for an answer…</string>
+    <string name="meshcore_catalog">Catalog</string>
+    <string name="meshcore_catalog_description">Save MeshCore channel names on this phone. Active channels are configured on the radio.</string>
+    <string name="meshcore_catalog_remove">Remove</string>
     <!-- MESHTASTIC -->
     <string name="meshtastic">Jentastic</string>
     <string name="meshtastic_alerts_notifications">Alert notifications</string>

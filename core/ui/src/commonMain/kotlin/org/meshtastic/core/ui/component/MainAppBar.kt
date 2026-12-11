@@ -133,6 +133,7 @@ fun MainAppBar(
                 { Icon(imageVector = vectorResource(Res.drawable.ic_meshtastic), contentDescription = null) }
             },
             actions = {
+                if (!canNavigateUp) LocalMeshProfileSelector.current?.invoke()
                 TopBarActions(
                     ourNode = ourNode,
                     showNodeChip = showNodeChip,

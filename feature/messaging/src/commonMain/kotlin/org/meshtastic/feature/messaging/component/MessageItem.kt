@@ -102,6 +102,7 @@ import org.meshtastic.core.model.JenCoreRouteType
 import org.meshtastic.core.model.MeshCoreEcho
 import org.meshtastic.core.model.MeshCoreEchoes
 import org.meshtastic.core.model.MeshCoreHashNames
+import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.Message
 import org.meshtastic.core.model.MessageStatus
 import org.meshtastic.core.model.Node
@@ -163,6 +164,7 @@ import org.meshtastic.core.ui.icon.ShieldCheck
 import org.meshtastic.core.ui.theme.MessageItemColors
 import org.meshtastic.core.ui.theme.StatusColors.DirectSignalPink
 import org.meshtastic.core.ui.theme.StatusColors.StatusGreen
+import org.meshtastic.core.ui.util.LocalMeshProfile
 import org.meshtastic.core.ui.util.createClipEntry
 import org.meshtastic.core.ui.util.rxSfTierColor
 import org.meshtastic.core.ui.util.rxSfTierLabel
@@ -271,10 +273,11 @@ fun MessageItem(
     val isLocal = node.num == ourNode.num
     val timestamp = formatMessageTimestamp(message, showFullMessageTimestamp)
     val statusString = message.getStatusStringRes(isDirectMessage)
+    val isMeshCore = (message.meshProfile ?: LocalMeshProfile.current) == MeshProfile.MESHCORE
     val statusText =
         if (message.showsRepeatedBy()) {
             val header = stringResource(Res.string.repeated_by, message.acks.size)
-            if (ackSummary != null) "$header $ackSummary" else header
+            if (ackSummary != null && !isMeshCore) "$header $ackSummary" else header
         } else {
             stringResource(statusString.second)
         }
@@ -612,10 +615,56 @@ fun MessageItem(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        if (!message.fromLocal) {
+                        if (isMeshCore && message.fromLocal) {
+                            DiagnosticsRow {
+                                Text("MC", style = metadataStyle, color = MaterialTheme.colorScheme.primary)
+                                val echo =
+                                    remember(message.text, message.receivedTime, meshCoreEchoes) {
+                                        meshCoreEchoes.find(message.text, message.receivedTime)
+                                    }
+                                val hops = echo?.path?.size ?: message.hopsAway.takeIf { message.hopStart > 0 }
+                                hops?.let {
+                                    Text(stringResource(Res.string.jencore_hops, it), style = metadataStyle)
+                                }
+                                echo
+                                    ?.path
+                                    ?.takeIf { it.isNotEmpty() }
+                                    ?.let { path ->
+                                        Text(
+                                            stringResource(
+                                                Res.string.jencore_path,
+                                                path.joinToString(" → ") { meshCoreNames.label(it.hex()) },
+                                            ),
+                                            style = metadataStyle,
+                                        )
+                                    }
+                                echo?.regionName?.let {
+                                    Text(stringResource(Res.string.jencore_region_name, it), style = metadataStyle)
+                                }
+                                Snr(echo?.snr ?: message.snr, colorOverride = directSignalColor)
+                                Rssi(echo?.rssi ?: message.rssi, colorOverride = directSignalColor)
+                                message.frequencyError?.let {
+                                    Text(
+                                        stringResource(
+                                            Res.string.frequency_error,
+                                            MetricFormatter.frequencyError(it),
+                                        ),
+                                        style = metadataStyle,
+                                    )
+                                }
+                            }
+                        } else if (!message.fromLocal) {
                             // All mesh diagnostics (signature, signal or hops, transport) grouped in one compact
                             // run.
                             DiagnosticsRow {
+                                val echo =
+                                    if (isMeshCore) {
+                                        remember(message.text, message.receivedTime, meshCoreEchoes) {
+                                            meshCoreEchoes.find(message.text, message.receivedTime)
+                                        }
+                                    } else {
+                                        null
+                                    }
                                 // XEdDSA is only set on verified broadcasts, never DMs — so this never shows on a
                                 // DM.
                                 if (message.xeddsaSigned) {
@@ -653,12 +702,12 @@ fun MessageItem(
                                 // RF metrics are per reception, so they stay meaningful for relayed packets too.
                                 // MQTT packets carry no local radio measurement.
                                 if (!message.viaMqtt) {
-                                    Snr(message.snr, colorOverride = directSignalColor)
-                                    Rssi(message.rssi, colorOverride = directSignalColor)
+                                    Snr(echo?.snr ?: message.snr, colorOverride = directSignalColor)
+                                    Rssi(echo?.rssi ?: message.rssi, colorOverride = directSignalColor)
                                 }
                                 if (
                                     message.jenCoreMetadata?.isJenCore != true &&
-                                    (message.hopsAway > 0 || message.hopStart > 0)
+                                    (echo != null || message.hopsAway > 0 || message.hopStart > 0)
                                 ) {
                                     Icon(
                                         imageVector = MeshtasticIcons.HopCount,
@@ -668,7 +717,9 @@ fun MessageItem(
                                     )
                                     Text(
                                         text =
-                                        if (message.hopStart > 0) {
+                                        if (isMeshCore) {
+                                            (echo?.path?.size ?: message.hopsAway).coerceAtLeast(0).toString()
+                                        } else if (message.hopStart > 0) {
                                             "${message.hopsAway.coerceAtLeast(0)}/${message.hopStart}"
                                         } else {
                                             message.hopsAway.toString()
@@ -720,10 +771,6 @@ fun MessageItem(
                                 message.jenCoreMetadata
                                     ?.takeIf { it.isJenCore }
                                     ?.let { jenCore ->
-                                        val echo =
-                                            remember(message.text, message.receivedTime, meshCoreEchoes) {
-                                                meshCoreEchoes.find(message.text, message.receivedTime)
-                                            }
                                         JenCoreChips(jenCore, metadataStyle, meshCoreNames, echo)
                                     }
                             }

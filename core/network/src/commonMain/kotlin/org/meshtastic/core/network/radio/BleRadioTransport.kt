@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 @file:Suppress("TooManyFunctions", "TooGenericExceptionCaught")
 
 package org.meshtastic.core.network.radio
@@ -54,7 +71,9 @@ import org.meshtastic.core.ble.BleScanner
 import org.meshtastic.core.ble.BleWriteType
 import org.meshtastic.core.ble.BluetoothRepository
 import org.meshtastic.core.ble.DisconnectReason
+import org.meshtastic.core.ble.MeshCoreBle
 import org.meshtastic.core.ble.MeshtasticBleConstants.SERVICE_UUID
+import org.meshtastic.core.ble.MeshtasticBleConstants.TORADIO_CHARACTERISTIC
 import org.meshtastic.core.ble.MeshtasticRadioProfile
 import org.meshtastic.core.ble.classifyBleException
 import org.meshtastic.core.ble.classifyBleFailure
@@ -159,6 +178,7 @@ class BleRadioTransport(
     private val connectionFactory: BleConnectionFactory,
     private val callback: RadioTransportCallback,
     internal val address: String,
+    private val meshCoreEnabled: Boolean = false,
 ) : RadioTransport {
 
     // Detached cleanup scope for last-ditch GATT teardown from the exception handler.
@@ -258,7 +278,7 @@ class BleRadioTransport(
 
     // Device discovery (bonded-first lookup + bounded scans) lives in BleDeviceLocator so this class stays within
     // detekt's LargeClass budget.
-    private val deviceLocator = BleDeviceLocator(scanner, bluetoothRepository, address)
+    private val deviceLocator = BleDeviceLocator(scanner, bluetoothRepository, address, meshCoreEnabled)
 
     private val heartbeatSender =
         HeartbeatSender(
@@ -634,8 +654,7 @@ class BleRadioTransport(
     private suspend fun discoverServicesAndSetupCharacteristics(): BleSession {
         var setupSession: BleSession? = null
         try {
-            bleConnection.profile(serviceUuid = SERVICE_UUID) { service ->
-                val radioService = service.toMeshtasticRadioProfile()
+            setupRadioProfile { radioService ->
                 val session = BleSession(radioService)
                 setupSession = session
                 check(activeSession.compareAndSet(expect = null, update = session)) {
@@ -792,6 +811,25 @@ class BleRadioTransport(
                 Logger.d { "[${address.anonymize()}] Downgraded to balanced BLE connection priority" }
             }
         }
+    }
+
+    private suspend fun setupRadioProfile(setup: suspend CoroutineScope.(MeshtasticRadioProfile) -> Unit) {
+        val hasMeshtasticProfile =
+            bleConnection.profile(serviceUuid = SERVICE_UUID) { service ->
+                if (meshCoreEnabled && !service.hasCharacteristic(service.characteristic(TORADIO_CHARACTERISTIC))) {
+                    false
+                } else {
+                    setup(service.toMeshtasticRadioProfile())
+                    true
+                }
+            }
+        if (!hasMeshtasticProfile) {
+            bleConnection.profile(serviceUuid = MeshCoreBle.service) { service -> setup(MeshCoreRadioProfile(service)) }
+        }
+    }
+
+    override fun onTextStored(id: Int, sender: Int) {
+        (activeSession.value?.profile as? MeshCoreRadioProfile)?.onTextStored(id, sender)
     }
 
     // --- RadioTransport Implementation ---

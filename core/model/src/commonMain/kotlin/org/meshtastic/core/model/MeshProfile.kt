@@ -1,0 +1,78 @@
+/*
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package org.meshtastic.core.model
+
+import kotlinx.serialization.Serializable
+import org.meshtastic.proto.ChannelSet
+import org.meshtastic.proto.HardwareModel
+
+/** Network shown in the app, independent of the protocol the radio uses to talk to the phone. */
+@Serializable
+enum class MeshProfile {
+    MESHTASTIC,
+    MESHCORE,
+}
+
+private const val MESH_CORE_NODE_PREFIX = 0x4D000000
+private const val NODE_PREFIX_MASK = -0x1000000
+
+private fun String.isMeshCoreChannel() = startsWith("MC:") || startsWith("JC:")
+
+/** The firmware supplies this prefix on synthetic nodes and uses an unset hardware model. */
+val Node.meshProfile: MeshProfile
+    get() =
+        if (
+            isJenCore ||
+            (
+                num and NODE_PREFIX_MASK == MESH_CORE_NODE_PREFIX &&
+                    user.hw_model == HardwareModel.UNSET &&
+                    user.long_name.endsWith(" (MC)")
+                )
+        ) {
+            MeshProfile.MESHCORE
+        } else {
+            MeshProfile.MESHTASTIC
+        }
+
+fun ChannelSet.conversationProfile(
+    contact: ContactKey,
+    node: Node? = null,
+    retiredName: String? = null,
+    packet: DataPacket? = null,
+): MeshProfile {
+    val isMeshCore =
+        when (contact.address) {
+            NodeAddress.Broadcast ->
+                if (contact.isRetired) {
+                    retiredName?.isMeshCoreChannel() == true || packet.isStoredMeshCore()
+                } else {
+                    val channel = contact.channelOrNull?.let(settings::getOrNull)
+                    if (channel != null) channel.name.isMeshCoreChannel() else packet.isStoredMeshCore()
+                }
+
+            else -> node?.meshProfile == MeshProfile.MESHCORE || packet.isStoredMeshCore()
+        }
+    return if (isMeshCore) MeshProfile.MESHCORE else MeshProfile.MESHTASTIC
+}
+
+private fun DataPacket?.isStoredMeshCore(): Boolean =
+    this?.meshProfile == MeshProfile.MESHCORE || this?.jenCoreMetadata?.isJenCore == true
+
+/** Marks locally translated Companion metadata so Meshtastic-only firmware policy cannot apply to it. */
+const val MESH_CORE_COMPANION_VERSION_PREFIX = "MeshCore "
+
+fun String?.isMeshCoreCompanionVersion(): Boolean = this?.startsWith(MESH_CORE_COMPANION_VERSION_PREFIX) == true

@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import org.meshtastic.core.common.util.DEFAULT_MESHVVIEW_BASE_URL
 import org.meshtastic.core.model.DeviceType
+import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.repository.AnalyticsPrefs
 import org.meshtastic.core.repository.AppFunctionsPrefs
 import org.meshtastic.core.repository.AppFunctionsSetting
@@ -192,6 +193,18 @@ class FakeUiPrefs : UiPrefs {
 
     override fun setNexusFavouriteCommand(command: String, favourite: Boolean) {
         nexusFavouriteCommands.update { if (favourite) (it - command) + command else it - command }
+    }
+
+    override val meshProfile = MutableStateFlow(MeshProfile.MESHTASTIC)
+
+    override fun setMeshProfile(profile: MeshProfile) {
+        meshProfile.value = profile
+    }
+
+    override val meshCoreCatalog = MutableStateFlow(emptySet<String>())
+
+    override fun setMeshCoreCatalogEntry(name: String, saved: Boolean) {
+        meshCoreCatalog.value = if (saved) meshCoreCatalog.value + name else meshCoreCatalog.value - name
     }
 
     override val meshCoreRegions = MutableStateFlow(emptyList<String>())

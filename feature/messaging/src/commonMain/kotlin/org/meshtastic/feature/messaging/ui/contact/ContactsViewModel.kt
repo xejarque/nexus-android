@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.feature.messaging.ui.contact
 
 import androidx.lifecycle.SavedStateHandle
@@ -25,17 +42,21 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.koin.core.annotation.KoinViewModel
 import org.meshtastic.core.common.util.ioDispatcher
+import org.meshtastic.core.common.util.nowMillis
 import org.meshtastic.core.model.Contact
 import org.meshtastic.core.model.ContactKey
 import org.meshtastic.core.model.DataPacket
+import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.MyNodeInfo
 import org.meshtastic.core.model.NodeAddress
+import org.meshtastic.core.model.conversationProfile
 import org.meshtastic.core.model.effectiveLongName
 import org.meshtastic.core.model.hasDirectMessagePath
 import org.meshtastic.core.model.isBroadcast
 import org.meshtastic.core.model.isFromLocal
 import org.meshtastic.core.model.isLicensedLocal
 import org.meshtastic.core.model.util.getChannel
+import org.meshtastic.core.model.util.isChannelPlaceholder
 import org.meshtastic.core.repository.ConnectionStateProvider
 import org.meshtastic.core.repository.NodeRepository
 import org.meshtastic.core.repository.PacketRepository
@@ -119,12 +140,22 @@ class ContactsViewModel(
             val myNodeNum = myNodeInfo?.myNodeNum ?: return@combine emptyList<Contact>()
             // Add empty channel placeholders (always show Broadcast contacts, even when empty)
             val placeholder =
-                (0 until channelSet.settings.size).associate { ch ->
-                    val contactKey = ContactKey.broadcast(ch).value
-                    val data = DataPacket(bytes = null, dataType = 1, time = 0L, channel = ch)
-                    contactKey to data
-                }
+                channelSet.settings
+                    .withIndex()
+                    .filter { (index, slot) -> index == 0 || !slot.isChannelPlaceholder() }
+                    .associate { (index, _) ->
+                        val contactKey = ContactKey.broadcast(index).value
+                        val data = DataPacket(bytes = null, dataType = 1, time = 0L, channel = index)
+                        contactKey to data
+                    }
 
+            val meshtasticSlots =
+                placeholder.keys
+                    .filter { key ->
+                        channelSet.conversationProfile(ContactKey(key)) == MeshProfile.MESHTASTIC
+                    }
+                    .withIndex()
+                    .associate { it.value to it.index }
             (contacts + (placeholder - contacts.keys)).entries.collectionsMap { entry ->
                 val contactKey = entry.key
                 val packetData = entry.value
@@ -156,7 +187,7 @@ class ContactsViewModel(
                     shortName =
                     when {
                         isRetired -> longName.take(RETIRED_SHORT_NAME_LENGTH)
-                        toBroadcast -> packetData.channel.toString()
+                        toBroadcast -> (meshtasticSlots[contactKey] ?: packetData.channel).toString()
                         else -> shortName
                     },
                     longName = longName,
@@ -174,6 +205,13 @@ class ContactsViewModel(
                         (user.is_unmessagable ?: false) ||
                         (!toBroadcast && !node.hasDirectMessagePath(localIsLicensed)),
                     isRetired = isRetired,
+                    meshProfile =
+                    channelSet.conversationProfile(
+                        ContactKey(contactKey),
+                        node,
+                        settings[contactKey]?.displayName,
+                        packetData,
+                    ),
                     nodeColors =
                     if (!toBroadcast) {
                         node.colors
@@ -190,8 +228,9 @@ class ContactsViewModel(
     fun deleteContacts(contacts: List<String>) =
         safeLaunch(context = ioDispatcher, tag = "deleteContacts") { packetRepository.deleteContacts(contacts) }
 
-    fun markAllAsRead() =
-        safeLaunch(context = ioDispatcher, tag = "markAllAsRead") { packetRepository.clearAllUnreadCounts() }
+    fun markAllAsRead(contacts: List<Contact>) = safeLaunch(context = ioDispatcher, tag = "markAllAsRead") {
+        packetRepository.clearUnreadCounts(contacts.collectionsMap(Contact::contactKey), nowMillis)
+    }
 
     fun setMuteUntil(contacts: List<String>, until: Long) =
         safeLaunch(context = ioDispatcher, tag = "setMuteUntil") { packetRepository.setMuteUntil(contacts, until) }

@@ -84,6 +84,7 @@ import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.Node
 import org.meshtastic.core.model.NodeListDensity
 import org.meshtastic.core.model.excludes
+import org.meshtastic.core.model.meshProfile
 import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.channel_invalid
 import org.meshtastic.core.resources.hop_histogram_title
@@ -118,6 +119,7 @@ import org.meshtastic.core.ui.icon.Nodes
 import org.meshtastic.core.ui.icon.Route
 import org.meshtastic.core.ui.icon.SignalOff
 import org.meshtastic.core.ui.theme.StatusColors.StatusOrange
+import org.meshtastic.core.ui.util.LocalMeshProfile
 import org.meshtastic.core.ui.util.parseDeepLinkOrInvalid
 import org.meshtastic.feature.node.component.DisplayNameDialog
 import org.meshtastic.feature.node.component.LocalNodeContextMenu
@@ -183,12 +185,27 @@ fun NodeListScreen(
     // an active-DB switch). Dedup once here so the count in the app bar and the rendered rows agree.
     // Composite "num_index" keys would also fix the crash but break animateItem() reorder animations.
     val allNodes by viewModel.nodeList.collectAsStateWithLifecycle()
-    val nodes = remember(allNodes) { allNodes.distinctBy { it.num } }
     val ourNode by viewModel.ourNodeInfo.collectAsStateWithLifecycle()
-    val onlineNodeCount by viewModel.onlineNodeCount.collectAsStateWithLifecycle(0)
-    val totalNodeCount by viewModel.totalNodeCount.collectAsStateWithLifecycle(0)
-    val unfilteredNodes by viewModel.unfilteredNodeList.collectAsStateWithLifecycle()
-    val unheardNodes by viewModel.unheardBannerNodes.collectAsStateWithLifecycle()
+    val meshProfile = LocalMeshProfile.current
+    val localNum = ourNode?.num
+    val nodes =
+        remember(allNodes, meshProfile, localNum) {
+            allNodes
+                .distinctBy { it.num }
+                .filter { meshProfile == null || it.num == localNum || it.meshProfile == meshProfile }
+        }
+    val allUnfilteredNodes by viewModel.unfilteredNodeList.collectAsStateWithLifecycle()
+    val unfilteredNodes =
+        remember(allUnfilteredNodes, meshProfile, localNum) {
+            allUnfilteredNodes.filter { meshProfile == null || it.num == localNum || it.meshProfile == meshProfile }
+        }
+    val onlineNodeCount = unfilteredNodes.count { it.isOnline }
+    val totalNodeCount = unfilteredNodes.size
+    val allUnheardNodes by viewModel.unheardBannerNodes.collectAsStateWithLifecycle()
+    val unheardNodes =
+        remember(allUnheardNodes, meshProfile) {
+            allUnheardNodes.filter { meshProfile == null || it.meshProfile == meshProfile }
+        }
     val deviceImageUrls by viewModel.deviceImageUrls.collectAsStateWithLifecycle()
     val ignoredNodeCount = unfilteredNodes.count { it.isIgnored }
 
