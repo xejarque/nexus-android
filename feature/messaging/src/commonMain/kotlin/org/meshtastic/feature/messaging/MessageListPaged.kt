@@ -79,12 +79,14 @@ import org.meshtastic.core.common.util.isSameLocalDay
 import org.meshtastic.core.model.ContactKey
 import org.meshtastic.core.model.MeshCoreEchoes
 import org.meshtastic.core.model.MeshCoreHashNames
+import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.Message
 import org.meshtastic.core.model.Node
 import org.meshtastic.core.model.NodeAddress
 import org.meshtastic.core.model.Reaction
 import org.meshtastic.core.model.hasDisplayName
 import org.meshtastic.core.ui.component.ListScrollbar
+import org.meshtastic.core.ui.util.LocalMeshProfile
 import org.meshtastic.feature.messaging.component.DateSeparator
 import org.meshtastic.feature.messaging.component.MessageItem
 import org.meshtastic.feature.messaging.component.MessageStatusDialog
@@ -147,7 +149,46 @@ internal data class MessageListPagedState(
     val meshCoreNames: MeshCoreHashNames = MeshCoreHashNames.EMPTY,
     /** Raw copies of MeshCore channel messages, matched to bridged ones by text and time. */
     val meshCoreEchoes: MeshCoreEchoes = MeshCoreEchoes.EMPTY,
+    val meshCoreChannelName: String? = null,
 )
+
+@Composable
+private fun PagedMessageStatusDialog(
+    message: Message,
+    state: MessageListPagedState,
+    isDirectMessage: Boolean,
+    onResend: (Message) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val isMeshCore = (message.meshProfile ?: LocalMeshProfile.current) == MeshProfile.MESHCORE
+    val echo =
+        if (isMeshCore && message.fromLocal && !isDirectMessage) {
+            state.meshCoreChannelName?.let { state.meshCoreEchoes.find(message.text, message.receivedTime, it) }
+        } else {
+            null
+        }
+    val acks = if (isMeshCore) message.meshCoreDeliveryAcks() else message.acks
+    MessageStatusDialog(
+        message = message,
+        isDirectMessage = isDirectMessage,
+        relayNodeLabel = relayNodeLabel(message.relayNode, state.nodes, state.ourNode?.num),
+        resendOption = message.isStatusRetryable(isDirectMessage) && state.canSend,
+        onResend = {
+            onResend(message)
+            onDismiss()
+        },
+        onDismiss = onDismiss,
+        ackSummary =
+        if (echo != null) {
+            meshCoreDeliverySummary(echo, state.meshCoreNames)
+        } else {
+            acks
+                .takeIf { it.isNotEmpty() }
+                ?.let { formatAckSummary(it, if (isMeshCore) emptyList() else state.nodes, state.ourNode?.num) }
+        },
+        relayCount = if (isMeshCore) echo?.copies ?: acks.size else null,
+    )
+}
 
 private fun MutableState<Set<Long>>.toggle(uuid: Long) {
     value =
@@ -178,19 +219,9 @@ internal fun MessageListPaged(
     showStatusDialog?.let { clicked ->
         // Read the live row so an ack landing while the dialog is open updates its status and relay.
         val message = state.messages.itemSnapshotList.items.firstOrNull { it.uuid == clicked.uuid } ?: clicked
-        MessageStatusDialog(
-            message = message,
-            isDirectMessage = isDirectMessageConversation,
-            relayNodeLabel = relayNodeLabel(message.relayNode, state.nodes, state.ourNode?.num),
-            resendOption = message.isStatusRetryable(isDirectMessageConversation) && state.canSend,
-            onResend = {
-                handlers.onResendMessage(message)
-                showStatusDialog = null
-            },
-            onDismiss = { showStatusDialog = null },
-            ackSummary =
-            message.acks.takeIf { it.isNotEmpty() }?.let { formatAckSummary(it, state.nodes, state.ourNode?.num) },
-        )
+        PagedMessageStatusDialog(message, state, isDirectMessageConversation, handlers.onResendMessage) {
+            showStatusDialog = null
+        }
     }
 
     val reactorNames =
@@ -426,9 +457,13 @@ private fun RenderPagedChatMessageRow(
             derivedStateOf { state.selectedIds.value.contains(message.uuid) }
         }
     val node = nodeMap[message.node.num] ?: message.node
+    val isMeshCore = (message.meshProfile ?: LocalMeshProfile.current) == MeshProfile.MESHCORE
+    val acks = if (isMeshCore) message.meshCoreDeliveryAcks() else message.acks
     val ackSummary =
-        remember(message.acks, state.nodes, ourNode.num) {
-            message.acks.takeIf { it.isNotEmpty() }?.let { formatAckSummary(it, state.nodes, ourNode.num) }
+        remember(acks, state.nodes, ourNode.num) {
+            acks
+                .takeIf { it.isNotEmpty() }
+                ?.let { formatAckSummary(it, if (isMeshCore) emptyList() else state.nodes, ourNode.num) }
         }
 
     // Resolve an @mention token ("!<hex>" = numeric node id) back to its node for live name + tap-to-open.
@@ -526,6 +561,7 @@ private fun RenderPagedChatMessageRow(
         ackSummary = ackSummary,
         meshCoreNames = state.meshCoreNames,
         meshCoreEchoes = state.meshCoreEchoes,
+        meshCoreChannelName = state.meshCoreChannelName,
         resolveRelay = resolveRelay,
         onTranslate = { handlers.onTranslate(message) },
         onToggleTranslation = { handlers.onToggleTranslation(message) },

@@ -631,6 +631,7 @@ fun MessageScreen(
                     canSend = !isRetiredChannel,
                     meshCoreNames = meshCoreNames,
                     meshCoreEchoes = meshCoreEchoes,
+                    meshCoreChannelName = rawChannelName?.removePrefix("MC:")?.removePrefix("JC:"),
                 ),
                 handlers =
                 MessageListHandlers(

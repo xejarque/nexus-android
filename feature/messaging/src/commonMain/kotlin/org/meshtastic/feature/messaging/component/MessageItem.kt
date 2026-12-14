@@ -110,6 +110,7 @@ import org.meshtastic.core.model.Reaction
 import org.meshtastic.core.model.RxSfTier
 import org.meshtastic.core.model.effectiveLongName
 import org.meshtastic.core.model.isAckProofForged
+import org.meshtastic.core.model.util.measuredSnr
 import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.a11y_message_from
 import org.meshtastic.core.resources.action_show_message_status
@@ -168,6 +169,7 @@ import org.meshtastic.core.ui.util.LocalMeshProfile
 import org.meshtastic.core.ui.util.createClipEntry
 import org.meshtastic.core.ui.util.rxSfTierColor
 import org.meshtastic.core.ui.util.rxSfTierLabel
+import org.meshtastic.feature.messaging.meshCoreDeliveryAcks
 import org.meshtastic.feature.messaging.receivedRelayNode
 import org.meshtastic.feature.messaging.showsRepeatedBy
 
@@ -242,6 +244,7 @@ fun MessageItem(
     meshCoreNames: MeshCoreHashNames = MeshCoreHashNames.EMPTY,
     /** Raw copies of MeshCore channel messages; a match adds the full path and the region to the chips. */
     meshCoreEchoes: MeshCoreEchoes = MeshCoreEchoes.EMPTY,
+    meshCoreChannelName: String? = null,
     /** Names the node behind a relay byte; called only when the actions sheet opens. */
     resolveRelay: (Int?) -> String? = { null },
     onTranslate: () -> Unit = {},
@@ -274,10 +277,22 @@ fun MessageItem(
     val timestamp = formatMessageTimestamp(message, showFullMessageTimestamp)
     val statusString = message.getStatusStringRes(isDirectMessage)
     val isMeshCore = (message.meshProfile ?: LocalMeshProfile.current) == MeshProfile.MESHCORE
+    val channelEcho =
+        if (isMeshCore && !isDirectMessage && meshCoreChannelName != null) {
+            remember(message.text, message.receivedTime, meshCoreEchoes, meshCoreChannelName) {
+                meshCoreEchoes.find(message.text, message.receivedTime, meshCoreChannelName)
+            }
+        } else {
+            null
+        }
+    val deliveryEcho = channelEcho.takeIf { message.fromLocal }
+    val relayCount =
+        if (isMeshCore) deliveryEcho?.copies ?: message.meshCoreDeliveryAcks().size else message.acks.size
+    val showsRelays = message.showsRepeatedBy(relayCount)
     val statusText =
-        if (message.showsRepeatedBy()) {
-            val header = stringResource(Res.string.repeated_by, message.acks.size)
-            if (ackSummary != null && !isMeshCore) "$header $ackSummary" else header
+        if (showsRelays) {
+            val header = stringResource(Res.string.repeated_by, relayCount).trimEnd(':')
+            if (!ackSummary.isNullOrBlank() && deliveryEcho == null) "$header:\n$ackSummary" else header
         } else {
             stringResource(statusString.second)
         }
@@ -610,39 +625,19 @@ fun MessageItem(
                         )
                     }
 
-                    Row(
+                    Column(
                         modifier = Modifier.padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        if (isMeshCore && message.fromLocal) {
+                        if (deliveryEcho != null || (isMeshCore && message.fromLocal && message.hasRadioReport())) {
                             DiagnosticsRow {
-                                Text("MC", style = metadataStyle, color = MaterialTheme.colorScheme.primary)
-                                val echo =
-                                    remember(message.text, message.receivedTime, meshCoreEchoes) {
-                                        meshCoreEchoes.find(message.text, message.receivedTime)
-                                    }
-                                val hops = echo?.path?.size ?: message.hopsAway.takeIf { message.hopStart > 0 }
+                                Snr(deliveryEcho?.snr ?: message.measuredSnr, colorOverride = directSignalColor)
+                                Rssi(deliveryEcho?.rssi ?: message.rssi, colorOverride = directSignalColor)
+                                val hops =
+                                    deliveryEcho?.path?.size ?: message.hopsAway.takeIf { message.hopStart > 0 }
                                 hops?.let {
                                     Text(stringResource(Res.string.jencore_hops, it), style = metadataStyle)
                                 }
-                                echo
-                                    ?.path
-                                    ?.takeIf { it.isNotEmpty() }
-                                    ?.let { path ->
-                                        Text(
-                                            stringResource(
-                                                Res.string.jencore_path,
-                                                path.joinToString(" → ") { meshCoreNames.label(it.hex()) },
-                                            ),
-                                            style = metadataStyle,
-                                        )
-                                    }
-                                echo?.regionName?.let {
-                                    Text(stringResource(Res.string.jencore_region_name, it), style = metadataStyle)
-                                }
-                                Snr(echo?.snr ?: message.snr, colorOverride = directSignalColor)
-                                Rssi(echo?.rssi ?: message.rssi, colorOverride = directSignalColor)
                                 message.frequencyError?.let {
                                     Text(
                                         stringResource(
@@ -652,19 +647,25 @@ fun MessageItem(
                                         style = metadataStyle,
                                     )
                                 }
+                                deliveryEcho?.regionName?.let {
+                                    Text(stringResource(Res.string.jencore_region_name, it), style = metadataStyle)
+                                }
+                                if (deliveryEcho != null && deliveryEcho.path.isNotEmpty()) {
+                                    val path =
+                                        deliveryEcho.path.joinToString(" → ") { meshCoreNames.label(it.hex()) }
+                                    Text(
+                                        stringResource(Res.string.jencore_path, path),
+                                        style = metadataStyle,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         } else if (!message.fromLocal) {
                             // All mesh diagnostics (signature, signal or hops, transport) grouped in one compact
                             // run.
                             DiagnosticsRow {
-                                val echo =
-                                    if (isMeshCore) {
-                                        remember(message.text, message.receivedTime, meshCoreEchoes) {
-                                            meshCoreEchoes.find(message.text, message.receivedTime)
-                                        }
-                                    } else {
-                                        null
-                                    }
+                                val echo = channelEcho
                                 // XEdDSA is only set on verified broadcasts, never DMs — so this never shows on a
                                 // DM.
                                 if (message.xeddsaSigned) {
@@ -681,28 +682,30 @@ fun MessageItem(
                                     modifier = Modifier.size(14.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                message.okToMqtt?.let { okToMqtt ->
-                                    val mqttDescription =
-                                        stringResource(
-                                            if (okToMqtt) Res.string.ok_to_mqtt else Res.string.not_ok_to_mqtt,
+                                message.okToMqtt
+                                    ?.takeUnless { isMeshCore }
+                                    ?.let { okToMqtt ->
+                                        val mqttDescription =
+                                            stringResource(
+                                                if (okToMqtt) Res.string.ok_to_mqtt else Res.string.not_ok_to_mqtt,
+                                            )
+                                        Text(
+                                            text =
+                                            stringResource(
+                                                if (okToMqtt) {
+                                                    Res.string.ok_to_mqtt_emoji
+                                                } else {
+                                                    Res.string.not_ok_to_mqtt_emoji
+                                                },
+                                            ),
+                                            modifier = Modifier.semantics { contentDescription = mqttDescription },
+                                            style = metadataStyle,
                                         )
-                                    Text(
-                                        text =
-                                        stringResource(
-                                            if (okToMqtt) {
-                                                Res.string.ok_to_mqtt_emoji
-                                            } else {
-                                                Res.string.not_ok_to_mqtt_emoji
-                                            },
-                                        ),
-                                        modifier = Modifier.semantics { contentDescription = mqttDescription },
-                                        style = metadataStyle,
-                                    )
-                                }
+                                    }
                                 // RF metrics are per reception, so they stay meaningful for relayed packets too.
                                 // MQTT packets carry no local radio measurement.
                                 if (!message.viaMqtt) {
-                                    Snr(echo?.snr ?: message.snr, colorOverride = directSignalColor)
+                                    Snr(echo?.snr ?: message.measuredSnr, colorOverride = directSignalColor)
                                     Rssi(echo?.rssi ?: message.rssi, colorOverride = directSignalColor)
                                 }
                                 if (
@@ -799,7 +802,7 @@ fun MessageItem(
                                 metadataStyle = metadataStyle,
                                 isWarning = isDirectImplicitAck || isRetryableFailure || isForgedAck,
                                 onStatusClick = onStatusClick,
-                                maxLines = if (message.showsRepeatedBy()) 4 else 1,
+                                maxLines = if (showsRelays) 4 else 1,
                             )
                         }
                     }
@@ -843,6 +846,11 @@ private fun ReplySwipeAffordance(progress: Float, modifier: Modifier = Modifier)
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
+
+private val Message.measuredSnr: Float?
+    get() = measuredSnr(snr, rssi)
+
+private fun Message.hasRadioReport() = measuredSnr != null || rssi != null || (frequencyError ?: 0f) != 0f
 
 private enum class ActiveSheet {
     Actions,

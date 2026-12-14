@@ -21,10 +21,38 @@ import org.meshtastic.core.model.Message
 import org.meshtastic.core.model.MessageStatus
 import org.meshtastic.core.model.Node
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class AckSummaryTest {
+
+    @Test
+    fun `MeshCore counts what was heard but not a bare accepted by the radio`() {
+        val acceptedByRadio = AckInfo(snr = 0f)
+        val echoWithoutSignal = AckInfo(hopsUsed = 0)
+        val sent = message(MessageStatus.DELIVERED, listOf(acceptedByRadio, echoWithoutSignal))
+        assertEquals(listOf(echoWithoutSignal), sent.meshCoreDeliveryAcks())
+    }
+
+    @Test
+    fun `a report without measurements shows no invented values`() {
+        assertEquals("", formatAckSummary(listOf(AckInfo(snr = 0f, hopsUsed = 0)), emptyList(), null))
+    }
+
+    @Test
+    fun `a measured report keeps each metric on one piece`() {
+        val summary = formatAckSummary(listOf(AckInfo(rssi = -89, snr = 0f, hopsUsed = 2)), emptyList(), null)
+        assertTrue(summary.endsWith("2\u00A0hops"))
+        assertTrue(summary.split(" · ").size == 3)
+    }
+
+    @Test
+    fun `partial radio reports omit missing metrics`() {
+        val summary = formatAckSummary(listOf(AckInfo(rssi = -89)), emptyList(), null)
+        assertTrue(summary.contains("89"))
+        assertFalse(summary.contains("—") || summary.contains("?"))
+    }
 
     private fun message(
         status: MessageStatus,

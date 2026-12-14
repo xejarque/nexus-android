@@ -14,14 +14,15 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package org.meshtastic.feature.messaging.ui.contact
+package org.meshtastic.feature.settings.radio.channel
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,26 +40,21 @@ import org.meshtastic.core.repository.UiPrefs
 import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.add
 import org.meshtastic.core.resources.channel_name
-import org.meshtastic.core.resources.close
-import org.meshtastic.core.resources.meshcore_catalog
 import org.meshtastic.core.resources.meshcore_catalog_description
 import org.meshtastic.core.resources.meshcore_catalog_remove
 
 @Composable
-internal fun MeshCoreCatalogButton(onClick: () -> Unit) {
-    TextButton(onClick = onClick) { Text(stringResource(Res.string.meshcore_catalog)) }
-}
-
-@Composable
-internal fun MeshCoreCatalogDialog(onDismiss: () -> Unit) {
+internal fun MeshCoreChannelCatalog(modifier: Modifier = Modifier) {
     val preferences = koinInject<UiPrefs>()
     val names by preferences.meshCoreCatalog.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
     val name = input.trim().removePrefix("MC:").trim()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(Res.string.meshcore_catalog)) },
-        text = {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        item {
             Column {
                 Text(stringResource(Res.string.meshcore_catalog_description))
                 OutlinedTextField(
@@ -76,18 +72,15 @@ internal fun MeshCoreCatalogDialog(onDismiss: () -> Unit) {
                 ) {
                     Text(stringResource(Res.string.add))
                 }
-                LazyColumn(Modifier.heightIn(max = 240.dp)) {
-                    items(names.sorted(), key = { it }) { saved ->
-                        Row {
-                            Text(saved, Modifier.weight(1f))
-                            TextButton(onClick = { preferences.setMeshCoreCatalogEntry(saved, saved = false) }) {
-                                Text(stringResource(Res.string.meshcore_catalog_remove))
-                            }
-                        }
-                    }
+            }
+        }
+        items(names.sorted(), key = { it }) { saved ->
+            Row {
+                Text(saved, Modifier.weight(1f))
+                TextButton(onClick = { preferences.setMeshCoreCatalogEntry(saved, saved = false) }) {
+                    Text(stringResource(Res.string.meshcore_catalog_remove))
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) } },
-    )
+        }
+    }
 }

@@ -46,9 +46,11 @@ class MeshCoreEchoes(private val byText: Map<String, List<MeshCoreEcho>>) {
      * The echo of a bridged message reading [text] that arrived at [receivedMillis], or null when the raw tunnel heard
      * none within [WINDOW_MILLIS]. The bridged text is the part after `"name: "`, which is what the echo keeps too.
      */
-    fun find(text: String, receivedMillis: Long): MeshCoreEcho? = byText[text.trim()]
-        ?.filter { abs(it.firstHeard - receivedMillis) <= WINDOW_MILLIS }
-        ?.minByOrNull { abs(it.firstHeard - receivedMillis) }
+    fun find(text: String, receivedMillis: Long, channel: String? = null): MeshCoreEcho? = byText[text.trim()]
+        // A common reply can match several transmissions. Never guess which route belongs to it.
+        ?.singleOrNull {
+            (channel == null || it.channel == channel) && abs(it.firstHeard - receivedMillis) <= WINDOW_MILLIS
+        }
 
     companion object {
         /** How far apart the bridged message and its raw frame may arrive and still be taken as the same message. */

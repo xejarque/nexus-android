@@ -39,6 +39,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,6 +66,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -168,18 +172,19 @@ fun MeshtasticNavigationSuite(
         MeshProfileContent(
             selected = meshProfile,
             unread = unreadByProfile,
-            showSelector = topLevelDestination in meshProfileTabs,
+            showSelector = topLevelDestination in meshProfileTabs && multiBackstack.activeBackStack.size == 1,
             onSelect = { profile ->
-                if (profile != meshProfile) {
-                    meshProfileTabs.forEach { tab ->
-                        multiBackstack.backStacks[tab.route]?.replaceAll(listOf(tab.route))
-                    }
-                    uiViewModel.setMeshProfile(profile)
-                }
+                if (profile != meshProfile) switchMeshProfile(profile, multiBackstack, uiViewModel)
             },
             content = content,
         )
     }
+}
+
+/** Each profile has its own conversations, so its tabs start again from their root. */
+private fun switchMeshProfile(profile: MeshProfile, multiBackstack: MultiBackstack, uiViewModel: UIViewModel) {
+    meshProfileTabs.forEach { tab -> multiBackstack.backStacks[tab.route]?.replaceAll(listOf(tab.route)) }
+    uiViewModel.setMeshProfile(profile)
 }
 
 @Composable
@@ -190,10 +195,11 @@ private fun MeshProfileContent(
     onSelect: (MeshProfile) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val selector: (@Composable () -> Unit)? =
-        if (showSelector) ({ MeshProfileSelector(selected, unread, onSelect) }) else null
-    CompositionLocalProvider(LocalMeshProfile provides selected, LocalMeshProfileSelector provides selector) {
-        content()
+    CompositionLocalProvider(LocalMeshProfile provides selected) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.weight(1f).fillMaxSize()) { content() }
+            if (showSelector) MeshProfileSelector(selected, unread, onSelect)
+        }
     }
 }
 

@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.feature.settings.radio.channel
 
 import androidx.compose.foundation.border
@@ -35,10 +52,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -73,6 +92,8 @@ import org.meshtastic.core.resources.are_you_sure_change_default
 import org.meshtastic.core.resources.cancel
 import org.meshtastic.core.resources.channel_invalid
 import org.meshtastic.core.resources.edit
+import org.meshtastic.core.resources.jencore_source_meshcore
+import org.meshtastic.core.resources.meshtastic
 import org.meshtastic.core.resources.modem_preset
 import org.meshtastic.core.resources.navigate_into_label
 import org.meshtastic.core.resources.replace
@@ -116,6 +137,7 @@ fun ChannelScreen(
     onNavigate: (Route) -> Unit,
     onNavigateUp: () -> Unit,
 ) {
+    var showMeshCore by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
@@ -249,7 +271,7 @@ fun ChannelScreen(
             )
         },
         floatingActionButton = {
-            if (enabled) {
+            if (enabled && !showMeshCore) {
                 MeshtasticImportFAB(
                     onImport = { url ->
                         viewModel.requestChannelUrl(url) { scope.launch { showToast(Res.string.channel_invalid) } }
@@ -259,50 +281,68 @@ fun ChannelScreen(
             }
         },
     ) { innerPadding ->
-        val listState = rememberLazyListState()
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
-        ) {
-            item {
-                ChannelListView(
-                    enabled = enabled,
-                    channelSet = channelSet,
-                    modemPresetName = modemPresetName,
-                    channelSelections = channelSelections,
-                    onClickEdit = {
-                        isWaiting = true
-                        radioConfigViewModel.setResponseStateLoading(ConfigRoute.CHANNELS)
-                    },
-                    onClickShare = {
-                        viewModel.trackShare()
-                        showShareDialog = true
-                    },
+        Column(Modifier.padding(innerPadding)) {
+            PrimaryTabRow(selectedTabIndex = if (showMeshCore) 1 else 0) {
+                Tab(
+                    selected = !showMeshCore,
+                    onClick = { showMeshCore = false },
+                    text = { Text(stringResource(Res.string.meshtastic)) },
+                )
+                Tab(
+                    selected = showMeshCore,
+                    onClick = { showMeshCore = true },
+                    text = { Text(stringResource(Res.string.jencore_source_meshcore)) },
                 )
             }
-            item {
-                ModemPresetInfo(
-                    modemPresetName = modemPresetName,
-                    // Navigate straight to the LoRa screen: it re-reads the route on entry and renders from the
-                    // connect-time snapshot meanwhile, so pre-fetching behind a progress dialog here bought nothing
-                    // and could strand the user on an empty dialog when the read completed before the dialog
-                    // observed it.
-                    onClick = { onNavigate(SettingsRoute.LoRa) },
-                )
-            }
-            item {
-                PreferenceFooter(
-                    modifier = Modifier,
-                    enabled = enabled,
-                    negativeText = stringResource(Res.string.reset),
-                    onNegativeClicked = {
-                        focusManager.clearFocus()
-                        showResetDialog = true
-                    },
-                    positiveText = null,
-                    onPositiveClicked = {},
-                )
+            if (showMeshCore) {
+                MeshCoreChannelCatalog()
+            } else {
+                val listState = rememberLazyListState()
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
+                ) {
+                    item {
+                        ChannelListView(
+                            enabled = enabled,
+                            channelSet = channelSet,
+                            modemPresetName = modemPresetName,
+                            channelSelections = channelSelections,
+                            onClickEdit = {
+                                isWaiting = true
+                                radioConfigViewModel.setResponseStateLoading(ConfigRoute.CHANNELS)
+                            },
+                            onClickShare = {
+                                viewModel.trackShare()
+                                showShareDialog = true
+                            },
+                        )
+                    }
+                    item {
+                        ModemPresetInfo(
+                            modemPresetName = modemPresetName,
+                            // Navigate straight to the LoRa screen: it re-reads the route on entry and renders from the
+                            // connect-time snapshot meanwhile, so pre-fetching behind a progress dialog here bought
+                            // nothing
+                            // and could strand the user on an empty dialog when the read completed before the dialog
+                            // observed it.
+                            onClick = { onNavigate(SettingsRoute.LoRa) },
+                        )
+                    }
+                    item {
+                        PreferenceFooter(
+                            modifier = Modifier,
+                            enabled = enabled,
+                            negativeText = stringResource(Res.string.reset),
+                            onNegativeClicked = {
+                                focusManager.clearFocus()
+                                showResetDialog = true
+                            },
+                            positiveText = null,
+                            onPositiveClicked = {},
+                        )
+                    }
+                }
             }
         }
     }

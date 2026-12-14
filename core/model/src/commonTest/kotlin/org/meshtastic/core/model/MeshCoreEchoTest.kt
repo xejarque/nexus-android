@@ -71,6 +71,15 @@ class MeshCoreEchoTest {
         assertEquals(listOf("a1", "b2"), echo?.path?.map { it.hex() })
         assertEquals(4, echo?.longestPath)
         assertEquals(-90, echo?.rssi)
+        assertNull(echoes.find("hola Madrid", AT, "#other"))
+    }
+
+    @Test
+    fun `identical messages from different senders must not borrow a route`() {
+        val first = packet(groupFrame("Hill: ok", "15", "00"), AT, -90)
+        val second = packet(groupFrame("Lake: ok", "15", "01ab"), AT + 1, -110)
+        val echoes = MeshCoreEchoes.from(listOf(first, second), listOf(channel))
+        assertNull(echoes.find("ok", AT, "#madrid"))
     }
 
     @Test

@@ -729,17 +729,18 @@ fun MessageStatusDialog(
     isDirectMessage: Boolean = false,
     ackSummary: String? = null,
     relayNodeLabel: String? = null,
+    relayCount: Int? = null,
 ) {
     val (title, text) = message.getStatusStringRes(isDirectMessage)
     val relayRes = if (message.fromLocal && isDirectMessage) Res.string.ack_relayed_by else Res.string.relayed_by
     DeliveryInfo(
         title = title,
         resendOption = resendOption,
-        text = text.takeIf { !message.showsRepeatedBy() },
+        text = text.takeUnless { message.showsRepeatedBy(relayCount ?: message.acks.size) },
         detail = message.getStatusDetailRes(),
-        ackCount = message.acks.size,
+        ackCount = relayCount ?: message.acks.size,
         ackSummary = ackSummary,
-        relays = message.relays,
+        relays = if (relayCount == null) message.relays else 0,
         relay = relayNodeLabel?.let { stringResource(relayRes, it) },
         onConfirm = onResend,
         onDismiss = onDismiss,

@@ -97,9 +97,10 @@ fun DeliveryInfo(
                 )
                 Text(
                     text = ackSummary,
-                    modifier = Modifier.padding(top = 4.dp),
-                    textAlign = TextAlign.Center,
-                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    textAlign = TextAlign.Start,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else if (relays != 0) {
                 Text(

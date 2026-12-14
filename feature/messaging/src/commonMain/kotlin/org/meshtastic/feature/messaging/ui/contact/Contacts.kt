@@ -101,7 +101,6 @@ import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.Contact
 import org.meshtastic.core.model.ContactKey
 import org.meshtastic.core.model.ContactSettings
-import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.util.TimeConstants
 import org.meshtastic.core.model.util.formatMuteRemainingTime
 import org.meshtastic.core.resources.Res
@@ -190,8 +189,6 @@ fun ContactsScreen(
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
     val ourNode by viewModel.ourNodeInfo.collectAsStateWithLifecycle()
     val meshProfile = LocalMeshProfile.current
-    var showMeshCoreCatalog by rememberSaveable(meshProfile) { mutableStateOf(false) }
-    if (showMeshCoreCatalog) MeshCoreCatalogDialog { showMeshCoreCatalog = false }
     var showMuteDialog by rememberSaveable(meshProfile) { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable(meshProfile) { mutableStateOf(false) }
 
@@ -289,9 +286,6 @@ fun ContactsScreen(
                 canNavigateUp = false,
                 onNavigateUp = {},
                 actions = {
-                    if (meshProfile == MeshProfile.MESHCORE) {
-                        MeshCoreCatalogButton { showMeshCoreCatalog = true }
-                    }
                     IconButton(onClick = onNavigateToFilterSettings) {
                         Icon(
                             MeshtasticIcons.FilterList,
