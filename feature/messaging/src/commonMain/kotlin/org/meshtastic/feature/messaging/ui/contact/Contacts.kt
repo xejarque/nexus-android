@@ -83,6 +83,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
@@ -111,6 +112,7 @@ import org.meshtastic.core.resources.channels
 import org.meshtastic.core.resources.close_selection
 import org.meshtastic.core.resources.collapsed
 import org.meshtastic.core.resources.contact_muted_snackbar
+import org.meshtastic.core.resources.contacts_empty
 import org.meshtastic.core.resources.conversations
 import org.meshtastic.core.resources.currently
 import org.meshtastic.core.resources.delete
@@ -141,6 +143,9 @@ import org.meshtastic.core.resources.unmute
 import org.meshtastic.core.resources.unmute_selected
 import org.meshtastic.core.resources.unpin_selected
 import org.meshtastic.core.ui.component.MainAppBar
+import org.meshtastic.core.ui.component.MeshCorePane
+import org.meshtastic.core.ui.component.MeshProtocolTab
+import org.meshtastic.core.ui.component.MeshProtocolTabs
 import org.meshtastic.core.ui.component.MeshtasticDialog
 import org.meshtastic.core.ui.component.MeshtasticImportFAB
 import org.meshtastic.core.ui.component.MeshtasticTextDialog
@@ -176,7 +181,10 @@ fun ContactsScreen(
     onNavigateToFilterSettings: () -> Unit,
     scrollToTopEvents: Flow<ScrollToTopEvent>?,
     activeContactKey: String?,
+    meshCore: MeshCorePane? = null,
 ) {
+    var protocolTab by rememberSaveable { mutableStateOf(MeshProtocolTab.MESHTASTIC) }
+    val showMeshCore = meshCore != null && protocolTab == MeshProtocolTab.MESHCORE
     val showToast = rememberShowToastResource()
     val scope = rememberCoroutineScope()
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
@@ -304,7 +312,7 @@ fun ContactsScreen(
             )
         },
         floatingActionButton = {
-            if (connectionState is ConnectionState.Connected) {
+            if (connectionState is ConnectionState.Connected && !showMeshCore) {
                 MeshtasticImportFAB(
                     onImport = { uriString ->
                         val onInvalid: () -> Unit = { scope.launch { showToast(Res.string.channel_invalid) } }
@@ -317,6 +325,17 @@ fun ContactsScreen(
         },
     ) { paddingValues ->
         Column(modifier = Modifier.padding(paddingValues)) {
+            if (meshCore != null && !isSelectionModeActive) {
+                MeshProtocolTabs(
+                    selected = protocolTab,
+                    onSelect = { protocolTab = it },
+                    meshCoreUnread = meshCore.unread(),
+                )
+            }
+            if (showMeshCore) {
+                meshCore.content()
+                return@Column
+            }
             if (isSelectionModeActive) {
                 // Display selection toolbar when in selection mode
                 SelectionToolbar(
@@ -615,6 +634,17 @@ private fun ContactListView(
     val dmTitle = stringResource(Res.string.direct_messages)
 
     LazyColumn(state = listState, modifier = modifier.fillMaxSize()) {
+        if (contacts.isEmpty()) {
+            item(key = "empty") {
+                Text(
+                    text = stringResource(Res.string.contacts_empty),
+                    modifier = Modifier.fillMaxWidth().padding(32.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
         contactSection(
             section = ContactSection.CHANNELS,
             title = channelsTitle,

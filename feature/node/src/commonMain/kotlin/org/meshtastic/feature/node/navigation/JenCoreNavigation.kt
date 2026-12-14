@@ -32,6 +32,7 @@ import org.meshtastic.feature.node.adsb.AdsbViewModel
 import org.meshtastic.feature.node.component.NexusRepliesViewModel
 import org.meshtastic.feature.node.jencore.JenCoreScreen
 import org.meshtastic.feature.node.jencore.JenCoreViewModel
+import org.meshtastic.feature.node.jencore.companion.CompanionChatScreen
 import org.meshtastic.feature.node.model.NexusReportKind
 import org.meshtastic.feature.node.nexus.NexusAutomationScreen
 import org.meshtastic.feature.node.nexus.NexusConfigScreen
@@ -40,6 +41,8 @@ import org.meshtastic.feature.node.nexus.NexusFakePositionScreen
 import org.meshtastic.feature.node.nexus.NexusFleetScreen
 import org.meshtastic.feature.node.nexus.NexusGroupsScreen
 import org.meshtastic.feature.node.nexus.NexusHomeTab
+import org.meshtastic.feature.node.nexus.NexusJenCoreScreen
+import org.meshtastic.feature.node.nexus.NexusJenCoreViewModel
 import org.meshtastic.feature.node.nexus.NexusListsScreen
 import org.meshtastic.feature.node.nexus.NexusNodeListsScreen
 import org.meshtastic.feature.node.nexus.NexusReportScreen
@@ -87,7 +90,7 @@ fun EntryProviderScope<NavKey>.jenCoreGraph(backStack: NavBackStack<NavKey>) {
         )
     }
     entry<JenCoreRoute.NexusConfig> { args ->
-        val viewModel: NexusConfigViewModel = koinViewModel { parametersOf(args.nodeNum) }
+        val viewModel: NexusConfigViewModel = koinViewModel { parametersOf(args.nodeNum, args.page) }
         NexusConfigScreen(viewModel = viewModel, onNavigateUp = dropUnlessResumed { backStack.removeLastOrNull() })
     }
     entry<JenCoreRoute.Wardrive> {
@@ -110,6 +113,16 @@ fun EntryProviderScope<NavKey>.jenCoreGraph(backStack: NavBackStack<NavKey>) {
 
 /** The fleet, list, group and send-later screens of the Nexus tab. */
 private fun EntryProviderScope<NavKey>.nexusFleetEntries(backStack: NavBackStack<NavKey>) {
+    entry<JenCoreRoute.CompanionChat> { args ->
+        CompanionChatScreen(
+            conversation = args.conversation,
+            onNavigateUp = dropUnlessResumed { backStack.removeLastOrNull() },
+        )
+    }
+    entry<JenCoreRoute.NexusJenCore> { args ->
+        val viewModel: NexusJenCoreViewModel = koinViewModel { parametersOf(args.nodeNum) }
+        NexusJenCoreScreen(viewModel = viewModel, onNavigateUp = dropUnlessResumed { backStack.removeLastOrNull() })
+    }
     entry<JenCoreRoute.NexusFleet> { args ->
         val viewModel: NexusViewModel = koinViewModel { parametersOf(args.nodeNum) }
         NexusFleetScreen(viewModel = viewModel, onNavigateUp = dropUnlessResumed { backStack.removeLastOrNull() })
