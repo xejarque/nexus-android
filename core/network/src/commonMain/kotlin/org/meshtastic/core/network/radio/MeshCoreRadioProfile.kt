@@ -18,11 +18,13 @@ package org.meshtastic.core.network.radio
 
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.consumeEach
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -38,6 +40,7 @@ import org.meshtastic.core.ble.MeshtasticRadioProfile
 import org.meshtastic.core.common.util.crc32
 import org.meshtastic.core.common.util.nowSeconds
 import org.meshtastic.core.model.MESH_CORE_COMPANION_VERSION_PREFIX
+import org.meshtastic.core.model.MeshCoreChannel
 import org.meshtastic.core.model.NodeAddress
 import org.meshtastic.core.repository.HandshakeConstants
 import org.meshtastic.proto.ChannelSettings
@@ -67,6 +70,9 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
     private val responses = Channel<ByteArray>(Channel.BUFFERED)
     private val pushes = Channel<ByteArray>(Channel.BUFFERED)
     private val messageWaiting = Channel<Unit>(Channel.CONFLATED)
+    private val heardFrames = Channel<ByteArray>(HEARD_BUFFER, BufferOverflow.DROP_OLDEST)
+    private val heardWaiting = Channel<Unit>(Channel.CONFLATED)
+    private val heardPackets = MeshCoreHeardPackets()
     private val storage = atomic<PendingStorage?>(null)
     private val wire = Mutex()
     private val codec = MeshCoreCompanionCodec
@@ -96,7 +102,14 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
                     val code = frame.firstOrNull()?.toInt()?.and(0xFF) ?: return@collect
                     when {
                         code == codec.MESSAGE_WAITING -> messageWaiting.trySend(Unit)
+
+                        code == codec.LOG_RX_DATA -> {
+                            heardFrames.trySend(frame)
+                            heardWaiting.trySend(Unit)
+                        }
+
                         code >= 0x80 -> pushes.send(frame)
+
                         else -> responses.send(frame)
                     }
                 }
@@ -106,6 +119,9 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
         }
         launch {
             for (push in pushes) wire.withLock { handlePush(push, emit) }
+        }
+        launch {
+            heardWaiting.receiveAsFlow().collect { wire.withLock { drainHeard(emit) } }
         }
         messageWaiting.consumeEach {
             while (wire.withLock { contactsReady && fetchMessage(emit) }) {
@@ -165,6 +181,7 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
         peers.clear()
         groups.clear()
         awaitingAck.clear()
+        heardPackets.clear()
         val device = codec.device(request(codec.queryDevice(), codec.DEVICE_INFO))
         val own = codec.selfInfo(request(codec.startApp(), codec.SELF_INFO))
         self = own
@@ -256,6 +273,28 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
         }
     }
 
+    /** Takes in the packets the radio logged, in order. Every caller holds [wire]. */
+    private suspend fun drainHeard(emit: suspend (FromRadio) -> Unit) {
+        generateSequence { heardFrames.tryReceive().getOrNull() }
+            .mapNotNull { codec.heard(it) }
+            .mapNotNull { heardPackets.heard(it) }
+            .toList()
+            .forEach { emitRoute(it, emit) }
+    }
+
+    /** Hands a route to the app as a private-port packet of our own node, so the packet log keeps it. */
+    private suspend fun emitRoute(route: HeardRoute, emit: suspend (FromRadio) -> Unit) {
+        val own = self ?: return
+        val data =
+            Data.Builder()
+                .also {
+                    it.portnum = PortNum.PRIVATE_APP
+                    it.payload = route.report()
+                }
+                .build()
+        emit(packetFrom(own.num, own.num, data))
+    }
+
     private suspend fun publishPeer(
         peer: MeshCoreCompanionCodec.Peer,
         own: MeshCoreCompanionCodec.Peer,
@@ -284,6 +323,7 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
     }
 
     private suspend fun sendPacket(packet: MeshPacket, emit: suspend (FromRadio) -> Unit) {
+        drainHeard(emit) // What was heard before this send cannot be a repeat of it.
         val decoded = packet.decoded
         val own = self
         if (!contactsReady || own == null || decoded?.portnum != PortNum.TEXT_MESSAGE_APP || decoded.emoji != 0) {
@@ -303,7 +343,12 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
             val group = groups[packet.channel]
             val accepted =
                 group != null && request(codec.sendText(group, timestamp, payload), codec.OK)[0].toInt() == codec.OK
-            if (accepted) emit(queueStatus(packet.id))
+            if (accepted) {
+                val channel = MeshCoreChannel(group.name, group.secret)
+                val body = "${own.name}: ${payload.utf8()}"
+                heardPackets.followSent(packet.id, channelTextCarrier(channel, timestamp, body))
+                emit(queueStatus(packet.id))
+            }
             emit(routing(packet, if (accepted) Routing.Error.NONE else Routing.Error.NO_CHANNEL))
         } else {
             sendDirectPacket(packet, timestamp, payload, emit)
@@ -328,6 +373,7 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
             val ackCode = codec.ackCode(sent, 2)
             if (awaitingAck.size >= 64) awaitingAck.remove(awaitingAck.keys.first())
             awaitingAck[ackCode] = packet
+            self?.let { own -> heardPackets.followSent(packet.id, directTextCarrier(own.key[0], peer.key[0])) }
             emit(queueStatus(packet.id))
         } else {
             emit(routing(packet, Routing.Error.NO_ROUTE))
@@ -360,6 +406,7 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
 
     private suspend fun publishText(text: MeshCoreCompanionCodec.Text, emit: suspend (FromRadio) -> Unit) {
         val packet = textPacket(text) ?: return
+        drainHeard(emit)
         val pending = PendingStorage(packet.id, packet.from, CompletableDeferred())
         storage.value = pending
         try {
@@ -375,6 +422,26 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
         } finally {
             storage.compareAndSet(pending, null)
         }
+        carrierOf(text)?.let { carries ->
+            heardPackets.followReceived(packet.id, carries).forEach { emitRoute(it, emit) }
+        }
+    }
+
+    /** How to tell the received [text] apart among the heard packets; null when its route cannot be known. */
+    private fun carrierOf(text: MeshCoreCompanionCodec.Text): TextCarrier? =
+        if (text.senderPrefix == null) channelCarrierOf(text) else directCarrierOf(text, text.senderPrefix)
+
+    private fun channelCarrierOf(text: MeshCoreCompanionCodec.Text): TextCarrier? = groups[text.channel]?.let {
+        channelTextCarrier(MeshCoreChannel(it.name, it.secret), text.timestamp, text.body)
+    }
+
+    /** A direct-routed text reaches us without a path, so only a flooded one can be told apart. */
+    private fun directCarrierOf(text: MeshCoreCompanionCodec.Text, sender: ByteString): TextCarrier? {
+        val own = self
+        val hops = text.hops
+        if (own == null || hops == null) return null
+        val betweenUs = directTextCarrier(sender[0], own.key[0])
+        return { heard -> betweenUs(heard) && heard.frame.pathHashes.size == hops && heard.snr == text.snr }
     }
 
     private fun textPacket(text: MeshCoreCompanionCodec.Text): MeshPacket? {
@@ -552,5 +619,6 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
     private companion object {
         const val UNKNOWN_MT = 0x4D430002
         const val UNKNOWN_MC = 0x4D430001
+        const val HEARD_BUFFER = 64
     }
 }

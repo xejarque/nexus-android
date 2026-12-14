@@ -22,11 +22,16 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.test.runTest
 import okio.Buffer
 import okio.ByteString.Companion.encodeUtf8
+import okio.ByteString.Companion.toByteString
 import org.meshtastic.core.ble.BleCharacteristic
 import org.meshtastic.core.ble.BleService
 import org.meshtastic.core.ble.BleWriteType
+import org.meshtastic.core.model.MeshCoreChannel
+import org.meshtastic.core.model.MeshCoreCipher
+import org.meshtastic.core.model.MeshCoreRouteReport
 import org.meshtastic.core.repository.HandshakeConstants
 import org.meshtastic.proto.FromRadio
+import org.meshtastic.proto.PortNum
 import org.meshtastic.proto.ToRadio
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -69,9 +74,46 @@ class MeshCoreRadioProfileTest {
             }
         }
 
+    @Test
+    fun `the path the radio logged for a channel text is reported as its route`() = runTest {
+        val radio = FakeCompanion(logged = loggedHello(path = byteArrayOf(0x5A, 0x6B)))
+        val profile = MeshCoreRadioProfile(radio)
+        profile.fromRadio.test {
+            profile.awaitSubscriptionReady()
+            profile.sendToRadio(configRequest(HandshakeConstants.CONFIG_NONCE))
+            while (FromRadio.ADAPTER.decode(awaitItem()).config_complete_id == null) Unit
+            profile.sendToRadio(configRequest(HandshakeConstants.NODE_INFO_NONCE))
+            while (FromRadio.ADAPTER.decode(awaitItem()).config_complete_id == null) Unit
+
+            val received = assertNotNull(FromRadio.ADAPTER.decode(awaitItem()).packet)
+            profile.onTextStored(received.id, received.from)
+            val report = assertNotNull(FromRadio.ADAPTER.decode(awaitItem()).packet?.decoded)
+
+            assertEquals(PortNum.PRIVATE_APP, report.portnum)
+            val parsed = assertNotNull(MeshCoreRouteReport.parse(report.payload))
+            assertEquals(received.id, parsed.packetId)
+            assertEquals(listOf("5a", "6b"), parsed.route.relays)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    /** `LOG_RX_DATA` for the "A: hello" the fake radio queues on the channel named `Public`. */
+    private fun loggedHello(path: ByteArray): ByteArray {
+        val key = "Public".encodeUtf8().sha256().substring(0, 16)
+        val plain = Buffer().writeIntLe(1_790_000_000).writeByte(0).writeUtf8("A: hello").readByteArray()
+        val sealed = MeshCoreCipher.encryptThenMac(key.toByteArray().copyOf(32).toByteString(), plain)
+        return Buffer()
+            .write(byteArrayOf(0x88.toByte(), 12, -90, 0x15))
+            .writeByte(path.size)
+            .write(path)
+            .writeByte(MeshCoreChannel("Public", key).hash)
+            .write(sealed)
+            .readByteArray()
+    }
+
     private fun configRequest(nonce: Int) = ToRadio.Builder().also { it.want_config_id = nonce }.build().encode()
 
-    private class FakeCompanion : BleService {
+    private class FakeCompanion(private val logged: ByteArray? = null) : BleService {
         private val notifications = Channel<ByteArray>(Channel.UNLIMITED)
         val inboxDrained = Channel<Unit>(1)
         var syncRequests = 0
@@ -111,6 +153,7 @@ class MeshCoreRadioProfileTest {
                     0x0A -> {
                         syncRequests++
                         if (syncRequests == 1) {
+                            logged?.let { notifications.send(it) }
                             Buffer()
                                 .write(byteArrayOf(0x11, 12, 0, 0, 11, 0, 0))
                                 .writeIntLe(1_790_000_000)

@@ -1840,6 +1840,14 @@ meshcore_admin_waiting
 meshcore_catalog
 meshcore_catalog_description
 meshcore_catalog_remove
+meshcore_channel_add_to_radio
+meshcore_channel_exists
+meshcore_channel_name_hint
+meshcore_channel_remove_confirm
+meshcore_channels_companion
+meshcore_channels_description
+meshcore_channels_full
+meshcore_channels_saved
 ### MESHTASTIC ###
 meshtastic
 meshtastic_alerts_notifications
@@ -1876,6 +1884,16 @@ message_device_managed
 message_input_label
 message_input_not_connected
 message_relay_node
+message_routes_action
+message_routes_direct
+message_routes_empty
+message_routes_hops
+message_routes_no_map
+message_routes_title
+message_routes_traceroute_requested
+message_routes_unknown_hops
+message_routes_unknown_relays
+message_routes_unplaced
 message_routing_error_admin_bad_session_key
 message_routing_error_admin_bad_session_key_detail
 message_routing_error_admin_public_key_unauthorized

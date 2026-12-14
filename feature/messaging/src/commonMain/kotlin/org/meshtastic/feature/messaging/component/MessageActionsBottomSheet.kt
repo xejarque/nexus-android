@@ -79,6 +79,7 @@ import org.meshtastic.core.resources.delete
 import org.meshtastic.core.resources.device_metrics_label_value
 import org.meshtastic.core.resources.fleet_play
 import org.meshtastic.core.resources.message_delivery_status
+import org.meshtastic.core.resources.message_routes_action
 import org.meshtastic.core.resources.mines_play
 import org.meshtastic.core.resources.more_reactions
 import org.meshtastic.core.resources.relayed_by
@@ -102,10 +103,22 @@ import org.meshtastic.core.ui.icon.Language
 import org.meshtastic.core.ui.icon.MeshtasticIcons
 import org.meshtastic.core.ui.icon.More
 import org.meshtastic.core.ui.icon.Reply
+import org.meshtastic.core.ui.icon.Route
 import org.meshtastic.core.ui.icon.SelectAll
 import org.meshtastic.core.ui.icon.ShieldCheck
 import org.meshtastic.core.ui.icon.Translate
 import org.meshtastic.proto.MeshPacket
+
+@Composable
+private fun ShowRoutesAction(onShowRoutes: (() -> Unit)?) {
+    if (onShowRoutes == null) return
+    val label = stringResource(Res.string.message_routes_action)
+    ListItem(
+        headlineContent = { Text(label) },
+        leadingContent = { Icon(MeshtasticIcons.Route, contentDescription = null) },
+        modifier = Modifier.clickable(onClickLabel = label, role = Role.Button, onClick = onShowRoutes),
+    )
+}
 
 @Suppress("LongMethod")
 @Composable
@@ -120,6 +133,8 @@ fun MessageActionsContent(
     onStatus: () -> Unit,
     /** Null when the message has no packet id or Meshview is disabled, which hides the row. */
     onViewOnMeshview: (() -> Unit)? = null,
+    /** Null when the message has no packet id to tie routes to. */
+    onShowRoutes: (() -> Unit)? = null,
     /** Null outside a direct conversation. */
     onOpenGames: (() -> Unit)? = null,
     onOpenMines: (() -> Unit)? = null,
@@ -215,6 +230,8 @@ fun MessageActionsContent(
                 onClick = onCopy,
             ),
         )
+
+        ShowRoutesAction(onShowRoutes)
 
         if (onViewOnMeshview != null) {
             ListItem(

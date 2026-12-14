@@ -19,6 +19,7 @@ package org.meshtastic.core.network.radio
 import okio.Buffer
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
+import org.meshtastic.core.model.MeshCoreFrameParser
 
 /** The BLE Companion frames implemented by ZephtaCore's CompanionProtocol.h and CompanionMesh.cpp. */
 @Suppress("MagicNumber", "TooManyFunctions")
@@ -40,6 +41,7 @@ internal object MeshCoreCompanionCodec {
     const val ADVERT = 0x80
     const val SEND_CONFIRMED = 0x82
     const val MESSAGE_WAITING = 0x83
+    const val LOG_RX_DATA = 0x88
     const val NEW_ADVERT = 0x8A
     const val CONTACT_DELETED = 0x8F
 
@@ -49,6 +51,7 @@ internal object MeshCoreCompanionCodec {
     const val MAX_TEXT_BYTES = 160
     const val KEY_PREFIX_SIZE = 6
     private const val PUBLIC_KEY_SIZE = 32
+    private const val LOG_PACKET_AT = 3
     private const val NAME_SIZE = 32
     private const val SECRET_SIZE = 16
     private const val PATH_SIZE = 64
@@ -159,6 +162,19 @@ internal object MeshCoreCompanionCodec {
                 else -> null
             }
         return body?.let { Text(prefix, channel, timestamp, snr, hops, it.substringBefore('\u0000')) }
+    }
+
+    /** `LOG_RX_DATA`: SNR in quarter dB, RSSI as a signed byte, then the packet as it came off the air. */
+    fun heard(frame: ByteArray): HeardPacket? {
+        val info =
+            frame
+                .takeIf { it.size > LOG_PACKET_AT }
+                ?.let { MeshCoreFrameParser.parse(it.toByteString(LOG_PACKET_AT, it.size - LOG_PACKET_AT)) }
+        return info?.let {
+            // The byte wraps below -128 dBm, and a received signal is never positive.
+            val rssi = frame[2].toInt().let { raw -> if (raw > 0) raw - 256 else raw }
+            HeardPacket(it, frame[1] / 4f, rssi)
+        }
     }
 
     fun ackCode(frame: ByteArray, offset: Int): Int {

@@ -83,6 +83,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.meshtastic.core.model.Channel
 import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.firstSetupDefaultFor
+import org.meshtastic.core.model.isMeshCoreCompanionVersion
 import org.meshtastic.core.navigation.Route
 import org.meshtastic.core.navigation.SettingsRoute
 import org.meshtastic.core.resources.Res
@@ -258,6 +259,9 @@ fun ChannelScreen(
         )
     }
 
+    val meshCoreChannels = rememberMeshCoreChannelEditor(channels, viewModel::setChannels)
+    val readOnlyRadio = radioConfigState.metadata?.firmware_version.isMeshCoreCompanionVersion()
+
     Scaffold(
         topBar = {
             MainAppBar(
@@ -271,10 +275,14 @@ fun ChannelScreen(
             )
         },
         floatingActionButton = {
-            if (enabled && !showMeshCore) {
+            if (enabled && !(showMeshCore && readOnlyRadio)) {
                 MeshtasticImportFAB(
                     onImport = { url ->
-                        viewModel.requestChannelUrl(url) { scope.launch { showToast(Res.string.channel_invalid) } }
+                        if (showMeshCore) {
+                            meshCoreChannels.addFromLink(url)
+                        } else {
+                            viewModel.requestChannelUrl(url) { scope.launch { showToast(Res.string.channel_invalid) } }
+                        }
                     },
                     isContactContext = false,
                 )
@@ -295,7 +303,11 @@ fun ChannelScreen(
                 )
             }
             if (showMeshCore) {
-                MeshCoreChannelCatalog()
+                MeshCoreChannelCatalog(
+                    editor = meshCoreChannels,
+                    enabled = enabled && channels.settings.isNotEmpty(),
+                    readOnlyRadio = readOnlyRadio,
+                )
             } else {
                 val listState = rememberLazyListState()
                 LazyColumn(

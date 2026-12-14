@@ -1900,6 +1900,14 @@
     <string name="meshcore_catalog">Catalog</string>
     <string name="meshcore_catalog_description">Save MeshCore channel names on this phone. Active channels are configured on the radio.</string>
     <string name="meshcore_catalog_remove">Remove</string>
+    <string name="meshcore_channel_add_to_radio">Add to radio</string>
+    <string name="meshcore_channel_exists">That channel is already on the radio</string>
+    <string name="meshcore_channel_name_hint">#name joins a hashtag channel, Public the public one, and any other name creates a private channel.</string>
+    <string name="meshcore_channel_remove_confirm">Remove %1$s from the radio? The key of a private channel is lost unless you shared it.</string>
+    <string name="meshcore_channels_companion">This radio only lets the app read its channels. Add them on the radio or with the MeshCore app.</string>
+    <string name="meshcore_channels_description">The MeshCore channels on your radio. Its firmware must support MeshCore.</string>
+    <string name="meshcore_channels_full">The radio has no free channel slot</string>
+    <string name="meshcore_channels_saved">Saved on this phone, not on the radio yet</string>
     <!-- MESHTASTIC -->
     <string name="meshtastic">Jentastic</string>
     <string name="meshtastic_alerts_notifications">Alert notifications</string>
@@ -1936,6 +1944,16 @@
     <string name="message_input_label">Message</string>
     <string name="message_input_not_connected">Not connected: connect a radio to send.</string>
     <string name="message_relay_node">relay %1$s</string>
+    <string name="message_routes_action">View routes</string>
+    <string name="message_routes_direct">Direct</string>
+    <string name="message_routes_empty">No routes were recorded for this message.</string>
+    <string name="message_routes_hops">Repeaters: %1$d</string>
+    <string name="message_routes_no_map">Not enough known positions to draw this route.</string>
+    <string name="message_routes_title">Message routes</string>
+    <string name="message_routes_traceroute_requested">Traceroute requested</string>
+    <string name="message_routes_unknown_hops">Hops not reported</string>
+    <string name="message_routes_unknown_relays">+%1$d unknown</string>
+    <string name="message_routes_unplaced">Repeaters not on the map: %1$d</string>
     <string name="message_routing_error_admin_bad_session_key">Admin session expired</string>
     <string name="message_routing_error_admin_bad_session_key_detail">The admin session key is missing, expired, or invalid. Request a new session before trying again.</string>
     <string name="message_routing_error_admin_public_key_unauthorized">Admin key not authorized</string>

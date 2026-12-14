@@ -225,6 +225,7 @@ fun MessageItem(
     resolveMention: (String) -> Node? = { null },
     onNavigateToOriginalMessage: (Int) -> Unit = {},
     onStatusClick: () -> Unit = {},
+    onShowRoutes: (() -> Unit)? = null,
     /** Null when the message has no packet id or Meshview is disabled. */
     onViewOnMeshview: (() -> Unit)? = null,
     /** Null unless this is a direct conversation and starting a game is possible. */
@@ -326,6 +327,13 @@ fun MessageItem(
                         },
                         onViewOnMeshview =
                         onViewOnMeshview?.let { callback ->
+                            {
+                                activeSheet = null
+                                callback()
+                            }
+                        },
+                        onShowRoutes =
+                        onShowRoutes?.let { callback ->
                             {
                                 activeSheet = null
                                 callback()

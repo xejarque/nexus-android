@@ -17,6 +17,7 @@
 package org.meshtastic.core.model
 
 import okio.ByteString
+import org.meshtastic.core.model.util.measuredSnr
 import kotlin.math.abs
 
 /**
@@ -38,6 +39,8 @@ data class MeshCoreEcho(
     val regionName: String?,
     val rssi: Int?,
     val snr: Float?,
+    /** Every distinct way a copy arrived, in the order heard. */
+    val routes: List<MessageRoute> = emptyList(),
 )
 
 /** Raw channel messages by their text, to find the one behind a bridged JC message. */
@@ -95,9 +98,17 @@ class MeshCoreEchoes(private val byText: Map<String, List<MeshCoreEcho>>) {
                             regionName = info.detectRegion(regions)?.name,
                             rssi = first.rssi,
                             snr = first.snr,
+                            routes = routesOf(sorted.map { it.first to it.second }),
                         )
                     }
             return MeshCoreEchoes(echoes.groupBy { it.text.trim() })
         }
+
+        private fun routesOf(copies: List<Pair<RawTunnelPacket, MeshCoreFrameInfo>>): List<MessageRoute> = copies
+            .map { (packet, info) ->
+                val relays = info.pathHashes.map { it.hex() }
+                MessageRoute(relays, relays.size, measuredSnr(packet.snr, packet.rssi), packet.rssi)
+            }
+            .distinctBy { it.relays }
     }
 }

@@ -29,7 +29,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AppUpdateServiceTest {
-    private val page = "https://github.com/derpyspike/nexus-android/releases/tag/nexus-v2.8.524"
+    private val page = "https://github.com/xejarque/nexus-android/releases/tag/nexus-v2.8.524"
 
     @Test
     fun versionIsReadFromATagAndFromAnInstalledName() {

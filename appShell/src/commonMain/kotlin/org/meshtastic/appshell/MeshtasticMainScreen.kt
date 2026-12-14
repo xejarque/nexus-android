@@ -42,7 +42,6 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import org.meshtastic.core.navigation.ContactsRoute
-import org.meshtastic.core.navigation.JenCoreRoute
 import org.meshtastic.core.navigation.MultiBackstack
 import org.meshtastic.core.navigation.SettingsRoute
 import org.meshtastic.core.navigation.TopLevelDestination
@@ -57,7 +56,6 @@ import org.meshtastic.feature.docs.navigation.docsEntries
 import org.meshtastic.feature.firmware.navigation.firmwareGraph
 import org.meshtastic.feature.messaging.games.GameInvitationHosts
 import org.meshtastic.feature.messaging.navigation.contactsGraph
-import org.meshtastic.feature.node.jencore.companion.companionChatsPane
 import org.meshtastic.feature.node.navigation.jenCoreGraph
 import org.meshtastic.feature.node.navigation.nodesGraph
 import org.meshtastic.feature.settings.navigation.rememberSettingsRadioConfigViewModelProvider
@@ -138,7 +136,6 @@ fun EntryProviderScope<NavKey>.sharedNavGraph(
         backStack = backStack,
         scrollToTopEvents = uiViewModel.scrollToTopEventFlow,
         onHandleDeepLink = uiViewModel::handleDeepLink,
-        meshCore = companionChatsPane { backStack.add(JenCoreRoute.CompanionChat(it)) },
     )
     firmwareGraph(backStack)
     settingsGraph(backStack, settingsRadioConfigViewModel)

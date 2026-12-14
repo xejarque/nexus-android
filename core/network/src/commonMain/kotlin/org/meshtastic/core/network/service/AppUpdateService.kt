@@ -26,9 +26,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.koin.core.annotation.Single
 
-/** Where Jentastic's releases are listed for people. */
-const val APP_RELEASES_PAGE = "https://github.com/derpyspike/nexus-android/releases"
-private const val LATEST_RELEASE_URL = "https://api.github.com/repos/derpyspike/nexus-android/releases/latest"
+/** Where this fork's releases are listed for people. */
+const val APP_RELEASES_PAGE = "https://github.com/xejarque/nexus-android/releases"
+private const val LATEST_RELEASE_URL = "https://api.github.com/repos/xejarque/nexus-android/releases/latest"
 
 /** A published release: its version (`2.8.524`) and the page that has its APKs. */
 data class AppRelease(val version: String, val pageUrl: String)

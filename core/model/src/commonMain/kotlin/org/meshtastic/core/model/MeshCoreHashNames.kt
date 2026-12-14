@@ -26,7 +26,7 @@ data class MeshCoreHashMatch(
 
 /**
  * Turns MeshCore path hashes (the first 1-4 bytes of a public key) back into names, from keys the app has seen in full:
- * the MeshCore contacts heard through the raw tunnel, and nodes of the node list marked JenCore that carry a key.
+ * the MeshCore contacts heard through the raw tunnel, and the MeshCore nodes of the node list that carry a key.
  *
  * A hash only gets a name when exactly one known key fits it, because a short prefix can belong to several nodes.
  */
@@ -50,16 +50,22 @@ class MeshCoreHashNames(keys: List<Pair<String, String>>) {
 
         private const val MIN_KEY_BYTES = 4
 
+        /** The suffix Meshtacore adds to tell the MeshCore node from the Meshtastic one of the same name. */
+        private const val MESHTACORE_SUFFIX = " (MC)"
+
+        private val Node.meshCoreName: String
+            get() = user.long_name.removeSuffix(MESHTACORE_SUFFIX).ifBlank { user.short_name }
+
         /** Advert contacts first, so their names win over a node-list entry with the same key. */
         fun from(contacts: List<RawTunnelContact>, nodes: List<Node> = emptyList()): MeshCoreHashNames =
             MeshCoreHashNames(
                 contacts.map { it.publicKey.hex() to it.name } +
                     nodes
-                        .filter { it.isJenCore }
+                        .filter { it.meshProfile == MeshProfile.MESHCORE }
                         .mapNotNull { node ->
                             (node.publicKey ?: node.user.public_key)
                                 .takeIf { it.size >= MIN_KEY_BYTES }
-                                ?.let { key -> key.hex() to node.user.long_name.ifBlank { node.user.short_name } }
+                                ?.let { key -> key.hex() to node.meshCoreName }
                                 ?.takeIf { it.second.isNotBlank() }
                         },
             )

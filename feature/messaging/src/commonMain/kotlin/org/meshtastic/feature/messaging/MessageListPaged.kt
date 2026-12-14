@@ -224,6 +224,11 @@ internal fun MessageListPaged(
         }
     }
 
+    var showRoutesDialog by remember { mutableStateOf<Message?>(null) }
+    showRoutesDialog?.let { message ->
+        PagedMessageRoutesDialog(message, state, isDirectMessageConversation) { showRoutesDialog = null }
+    }
+
     val reactorNames =
         remember(state.nodes) { state.nodes.filter { it.hasDisplayName }.associate { it.user.id to it.displayName } }
 
@@ -246,7 +251,7 @@ internal fun MessageListPaged(
     val coroutineScope = rememberCoroutineScope()
 
     // Disable auto-scroll when any dialog is open to prevent list jumping
-    val hasDialogOpen = showStatusDialog != null || showReactionDialog != null
+    val hasDialogOpen = showStatusDialog != null || showReactionDialog != null || showRoutesDialog != null
 
     // Track unread count based on scroll position
     UpdateUnreadCountPaged(listState = listState, messages = state.messages, onUnreadChange = handlers.onUnreadChanged)
@@ -269,6 +274,7 @@ internal fun MessageListPaged(
         haptics = haptics,
         isDirectMessageConversation = isDirectMessageConversation,
         onShowStatusDialog = { showStatusDialog = it },
+        onShowRoutes = { showRoutesDialog = it },
         onShowReactions = { showReactionDialog = it },
         modifier = modifier,
         quickEmojis = quickEmojis,
@@ -287,6 +293,7 @@ private fun MessageListPagedContent(
     haptics: HapticFeedback,
     isDirectMessageConversation: Boolean,
     onShowStatusDialog: (Message) -> Unit,
+    onShowRoutes: (Message) -> Unit,
     onShowReactions: (List<Reaction>) -> Unit,
     modifier: Modifier = Modifier,
     quickEmojis: List<String>,
@@ -375,6 +382,7 @@ private fun MessageListPagedContent(
                                 isDirectMessageConversation = isDirectMessageConversation,
                                 listState = listState,
                                 onShowStatusDialog = onShowStatusDialog,
+                                onShowRoutes = onShowRoutes,
                                 onShowReactions = onShowReactions,
                                 showUserName = !hasSamePrev,
                                 hasSamePrev = hasSamePrev,
@@ -396,6 +404,7 @@ private fun MessageListPagedContent(
                             isDirectMessageConversation = isDirectMessageConversation,
                             listState = listState,
                             onShowStatusDialog = onShowStatusDialog,
+                            onShowRoutes = onShowRoutes,
                             onShowReactions = onShowReactions,
                             modifier = itemModifier,
                             showUserName = !hasSamePrev,
@@ -442,6 +451,7 @@ private fun RenderPagedChatMessageRow(
     isDirectMessageConversation: Boolean,
     listState: LazyListState,
     onShowStatusDialog: (Message) -> Unit,
+    onShowRoutes: (Message) -> Unit,
     onShowReactions: (List<Reaction>) -> Unit,
     modifier: Modifier = Modifier,
     showUserName: Boolean,
@@ -512,6 +522,7 @@ private fun RenderPagedChatMessageRow(
         onClickChip = handlers.onClickChip,
         resolveMention = resolveMention,
         onStatusClick = { onShowStatusDialog(message) },
+        onShowRoutes = message.takeIf { it.packetId != 0 }?.let { { onShowRoutes(it) } },
         onViewOnMeshview =
         handlers.onViewOnMeshview
             // Meshview indexes Meshtastic packets only; a bridged JenCore message has no entry there.
