@@ -33,6 +33,7 @@ import org.meshtastic.core.repository.HandshakeConstants
 import org.meshtastic.proto.FromRadio
 import org.meshtastic.proto.PortNum
 import org.meshtastic.proto.ToRadio
+import org.meshtastic.proto.User
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -63,9 +64,16 @@ class MeshCoreRadioProfileTest {
                     FromRadio.ADAPTER.decode(awaitItem()).config_complete_id,
                 )
 
+                val announced = assertNotNull(FromRadio.ADAPTER.decode(awaitItem()).packet)
+                assertEquals(PortNum.NODEINFO_APP, announced.decoded?.portnum)
+                val author = User.ADAPTER.decode(assertNotNull(announced.decoded).payload)
+                assertEquals("A (MC)", author.long_name)
+                assertEquals(true, author.is_unmessagable)
+
                 val received = assertNotNull(FromRadio.ADAPTER.decode(awaitItem()).packet)
                 assertEquals(11, received.channel)
-                assertEquals("A: hello", received.decoded?.payload?.utf8())
+                assertEquals(announced.from, received.from)
+                assertEquals("hello", received.decoded?.payload?.utf8())
                 assertEquals(1, radio.syncRequests)
                 profile.onTextStored(received.id, received.from)
                 radio.inboxDrained.receive()
@@ -84,6 +92,7 @@ class MeshCoreRadioProfileTest {
             while (FromRadio.ADAPTER.decode(awaitItem()).config_complete_id == null) Unit
             profile.sendToRadio(configRequest(HandshakeConstants.NODE_INFO_NONCE))
             while (FromRadio.ADAPTER.decode(awaitItem()).config_complete_id == null) Unit
+            assertEquals(PortNum.NODEINFO_APP, FromRadio.ADAPTER.decode(awaitItem()).packet?.decoded?.portnum)
 
             val received = assertNotNull(FromRadio.ADAPTER.decode(awaitItem()).packet)
             profile.onTextStored(received.id, received.from)

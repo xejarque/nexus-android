@@ -100,6 +100,26 @@ abstract class CommonPacketDaoTest {
     }
 
     @Test
+    fun reassignSenderHandsMessagesAndReactionsToTheContact() = runTest {
+        createDb()
+        val sender = "!4d000001"
+        val contact = "!4d000002"
+        val heard = packetDao.getAllPacketsSnapshot().first()
+        packetDao.update(heard.copy(data = heard.data.copy(from = sender)))
+        fun reaction(replyId: Int, userId: String) =
+            ReactionEntity(myNodeNum = myNodeNum, replyId = replyId, userId = userId, emoji = "👍", timestamp = 1L)
+        listOf(reaction(1, sender), reaction(1, contact), reaction(2, sender)).forEach { packetDao.insert(it) }
+
+        packetDao.reassignSender(sender, contact)
+
+        val senders = packetDao.getAllPacketsSnapshot().map { it.data.from }
+        assertFalse(sender in senders)
+        assertEquals(1, senders.count { it == contact })
+        val reactions = packetDao.getAllReactionsSnapshot().map { it.replyId to it.userId }
+        assertEquals(listOf(1 to contact, 2 to contact), reactions.sortedBy { it.first })
+    }
+
+    @Test
     fun testGetMessagesFrom() = runTest {
         createDb()
         val contactKey = testContactKeys.first()

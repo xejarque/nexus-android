@@ -93,6 +93,7 @@ class MeshServiceOrchestrator(
     private val dispatchers: CoroutineDispatchers,
     private val localNetworkAccess: LocalNetworkAccess,
     private val lastBleNodeRecorder: LastBleNodeRecorder,
+    private val meshCoreSenderMerger: MeshCoreSenderMerger,
 ) {
     // Per-start coroutine scope. A fresh scope is created on each start() and cancelled on stop(), so all collectors
     // launched from start() are torn down cleanly and do not accumulate across start/stop/start cycles.
@@ -196,6 +197,8 @@ class MeshServiceOrchestrator(
         newScope.handledLaunch { coldStartConnect() }
 
         lastBleNodeRecorder.start(newScope)
+
+        meshCoreSenderMerger.start(newScope)
 
         // Mid-session device-address transitions (late process-lifecycle devAddr propagation,
         // user-initiated device switch, etc.): keep the active DB in sync with the selected

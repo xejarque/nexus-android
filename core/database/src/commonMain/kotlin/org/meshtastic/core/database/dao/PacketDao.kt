@@ -795,6 +795,23 @@ interface PacketDao {
     @Query("SELECT * FROM contact_settings")
     suspend fun getAllContactSettingsSnapshot(): List<ContactSettings>
 
+    /** Leaves behind a reaction [toId] already holds, which [deleteReactionsBy] then drops. */
+    @Query("UPDATE OR IGNORE reactions SET user_id = :toId WHERE user_id = :fromId")
+    suspend fun moveReactions(fromId: String, toId: String)
+
+    @Query("DELETE FROM reactions WHERE user_id = :userId")
+    suspend fun deleteReactionsBy(userId: String)
+
+    /** Hands every message and reaction of [fromId] to [toId], for a sender that turns out to be a known contact. */
+    @Transaction
+    suspend fun reassignSender(fromId: String, toId: String) {
+        getAllPacketsSnapshot()
+            .filter { it.data.from == fromId }
+            .forEach { update(it.copy(data = it.data.copy(from = toId))) }
+        moveReactions(fromId, toId)
+        deleteReactionsBy(fromId)
+    }
+
     // endregion
 
     /**

@@ -55,6 +55,7 @@ import org.meshtastic.core.model.NodeListDensity
 import org.meshtastic.core.model.NodeSortOption
 import org.meshtastic.core.model.effectiveLongName
 import org.meshtastic.core.model.heroImageFile
+import org.meshtastic.core.model.isListed
 import org.meshtastic.core.repository.AdminController
 import org.meshtastic.core.repository.ConnectionStateProvider
 import org.meshtastic.core.repository.DeviceHardwareRepository
@@ -174,7 +175,11 @@ class NodeListViewModel(
             .stateInWhileSubscribed(initialValue = emptyList())
 
     val unfilteredNodeList: StateFlow<List<Node>> =
-        nodeRepository.getNodes().heardWhileUnsupported().stateInWhileSubscribed(initialValue = emptyList())
+        nodeRepository
+            .getNodes()
+            .map { nodes -> nodes.filter { it.isListed } }
+            .heardWhileUnsupported()
+            .stateInWhileSubscribed(initialValue = emptyList())
 
     /**
      * Presents every node as heard while the firmware cannot report the field. The database is normalized

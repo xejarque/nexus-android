@@ -54,6 +54,7 @@ import org.meshtastic.core.model.Capabilities
 import org.meshtastic.core.model.MyNodeInfo
 import org.meshtastic.core.model.Node
 import org.meshtastic.core.model.NodeAddress
+import org.meshtastic.core.model.isNameOnlySender
 import org.meshtastic.core.model.util.NodeIdLookup
 import org.meshtastic.core.model.util.TimeConstants
 import org.meshtastic.core.repository.ConnectionIdentity
@@ -1247,51 +1248,54 @@ class NodeManagerImpl(
     /** Applies ordinary same-number persistence and notification side effects once after the reducer CAS commits. */
     private fun applyReceivedUserEffects(transition: ReceivedUserTransition, session: RadioSessionContext?) {
         transition.upsertNode?.let { node -> if (shouldPersist(node)) schedulePersistence(node.num, session) }
-        transition.notifyNode?.let { node ->
-            radioInterfaceService.launchSessionWork(scope, session) {
-                // Resolve the display title before validation so the suspending compose-resources call does
-                // not create a window where state can change after identity checks pass.
-                val title = notificationTitleFormatter(node.user.short_name)
+        // A name heard on a channel is no new node to the user: it is not even listed.
+        transition.notifyNode
+            ?.takeUnless { it.isNameOnlySender }
+            ?.let { node ->
+                radioInterfaceService.launchSessionWork(scope, session) {
+                    // Resolve the display title before validation so the suspending compose-resources call does
+                    // not create a window where state can change after identity checks pass.
+                    val title = notificationTitleFormatter(node.user.short_name)
 
-                // Revalidate immediately before dispatch: the number may have been retired, cleared, or
-                // replaced by a different identity between the reducer CAS and this coroutine dispatch.
-                val currentState = nodeState.value
-                if (currentState.isRetiredAbsent(node.num)) {
-                    Logger.d { "[NodeIdentity] notification-skip num=${node.num} reason=retired" }
-                    return@launchSessionWork
-                }
-                val currentNode = currentState.index.byNum[node.num]
-                if (currentNode == null) {
-                    Logger.d { "[NodeIdentity] notification-skip num=${node.num} reason=absent" }
-                    return@launchSessionWork
-                }
-                if (currentState.localNodeNum == node.num) {
-                    Logger.d { "[NodeIdentity] notification-skip num=${node.num} reason=local-node" }
-                    return@launchSessionWork
-                }
-                // Identity comparison: prefer validated public-key equality; fall back to user.id.
-                // Reject if one snapshot has a key and the other does not — that is an identity change.
-                val nodeKey = resolveNodePublicKeyHint(node)
-                val currentKey = resolveNodePublicKeyHint(currentNode)
-                val sameIdentity =
-                    when {
-                        nodeKey != null && currentKey != null -> nodeKey == currentKey
-
-                        nodeKey == null && currentKey == null ->
-                            node.user.id.isNotEmpty() &&
-                                currentNode.user.id.isNotEmpty() &&
-                                node.user.id == currentNode.user.id
-
-                        else -> false
+                    // Revalidate immediately before dispatch: the number may have been retired, cleared, or
+                    // replaced by a different identity between the reducer CAS and this coroutine dispatch.
+                    val currentState = nodeState.value
+                    if (currentState.isRetiredAbsent(node.num)) {
+                        Logger.d { "[NodeIdentity] notification-skip num=${node.num} reason=retired" }
+                        return@launchSessionWork
                     }
-                if (!sameIdentity) {
-                    Logger.d { "[NodeIdentity] notification-skip num=${node.num} reason=identity-changed" }
-                    return@launchSessionWork
+                    val currentNode = currentState.index.byNum[node.num]
+                    if (currentNode == null) {
+                        Logger.d { "[NodeIdentity] notification-skip num=${node.num} reason=absent" }
+                        return@launchSessionWork
+                    }
+                    if (currentState.localNodeNum == node.num) {
+                        Logger.d { "[NodeIdentity] notification-skip num=${node.num} reason=local-node" }
+                        return@launchSessionWork
+                    }
+                    // Identity comparison: prefer validated public-key equality; fall back to user.id.
+                    // Reject if one snapshot has a key and the other does not — that is an identity change.
+                    val nodeKey = resolveNodePublicKeyHint(node)
+                    val currentKey = resolveNodePublicKeyHint(currentNode)
+                    val sameIdentity =
+                        when {
+                            nodeKey != null && currentKey != null -> nodeKey == currentKey
+
+                            nodeKey == null && currentKey == null ->
+                                node.user.id.isNotEmpty() &&
+                                    currentNode.user.id.isNotEmpty() &&
+                                    node.user.id == currentNode.user.id
+
+                            else -> false
+                        }
+                    if (!sameIdentity) {
+                        Logger.d { "[NodeIdentity] notification-skip num=${node.num} reason=identity-changed" }
+                        return@launchSessionWork
+                    }
+                    Logger.d { "[NodeIdentity] notification-dispatch num=${node.num}" }
+                    serviceNotifications.showNewNodeSeenNotification(node, title)
                 }
-                Logger.d { "[NodeIdentity] notification-dispatch num=${node.num}" }
-                serviceNotifications.showNewNodeSeenNotification(node, title)
             }
-        }
     }
 
     /**

@@ -131,6 +131,17 @@ class GetFilteredNodesUseCaseTest {
     }
 
     @Test
+    fun `invoke leaves out names heard on a channel`() = runTest {
+        val sender = Node(num = 0x4D100000, user = User.Builder().also { it.is_unmessagable = true }.build())
+        every { nodeRepository.getNodes(any(), any(), any(), any(), any()) } returns
+            flowOf(listOf(createNode(1), sender))
+
+        val result = useCase(NodeFilterState(), NodeSortOption.LAST_HEARD).first()
+
+        assertEquals(listOf(1), result.map { it.num })
+    }
+
+    @Test
     fun `invoke filters out ignored nodes if showIgnored is false`() = runTest {
         // Arrange
         val normalNode = createNode(1, ignored = false)

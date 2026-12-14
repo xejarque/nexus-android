@@ -40,6 +40,7 @@ import org.koin.core.annotation.Single
 import org.meshtastic.core.common.util.nowSeconds
 import org.meshtastic.core.model.Node
 import org.meshtastic.core.model.NodeSortOption
+import org.meshtastic.core.model.isListed
 import org.meshtastic.core.model.packetCountToday
 import org.meshtastic.core.repository.NodeRepository
 import org.meshtastic.feature.node.list.NodeFilterState
@@ -59,6 +60,7 @@ open class GetFilteredNodesUseCase constructor(private val nodeRepository: NodeR
         .combine(nodeRepository.myNodeInfo) { list, myNodeInfo -> list to myNodeInfo?.myNodeNum }
         .map { (list, ourNum) ->
             list
+                .filter { node -> node.isListed }
                 .filter { node -> node.isIgnored == filter.showIgnored }
                 .filter { node ->
                     if (filter.onlyInfrastructure) {

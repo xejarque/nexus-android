@@ -79,6 +79,7 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
     private val peers = mutableMapOf<Int, MeshCoreCompanionCodec.Peer>()
     private val groups = mutableMapOf<Int, MeshCoreCompanionCodec.Group>()
     private val awaitingAck = mutableMapOf<Int, MeshPacket>()
+    private val announcedSenders = mutableSetOf<Int>()
     private var self: MeshCoreCompanionCodec.Peer? = null
     private var contactsReady = false
     private var lastSendTimestamp = 0
@@ -405,7 +406,9 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
     }
 
     private suspend fun publishText(text: MeshCoreCompanionCodec.Text, emit: suspend (FromRadio) -> Unit) {
-        val packet = textPacket(text) ?: return
+        val stranger = strangerBehind(text)
+        val packet = textPacket(text, stranger) ?: return
+        stranger?.let { announce(it, emit) }
         drainHeard(emit)
         val pending = PendingStorage(packet.id, packet.from, CompletableDeferred())
         storage.value = pending
@@ -444,31 +447,55 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
         return { heard -> betweenUs(heard) && heard.frame.pathHashes.size == hops && heard.snr == text.snr }
     }
 
-    private fun textPacket(text: MeshCoreCompanionCodec.Text): MeshPacket? {
+    private val MeshCoreCompanionCodec.Text.writtenName: String
+        get() = body.substringBefore(": ", "")
+
+    /** Our own channel text, echoed back by the radio and marked as sent or failed. */
+    private val MeshCoreCompanionCodec.Text.isLocalMirror: Boolean
+        get() = hops == 0 && snr == 0f && (body.startsWith("(>>✓) ") || body.startsWith("(>>✗) "))
+
+    private fun contactBehind(text: MeshCoreCompanionCodec.Text): MeshCoreCompanionCodec.Peer? {
+        text.senderPrefix?.let { prefix ->
+            return peers.values.singleOrNull { it.key.startsWith(prefix) }
+        }
+        val isMeshtastic = groups[text.channel]?.isMeshtastic == true
+        return peers.values.singleOrNull {
+            it.name.removeSuffix(" (MT)").removePrefix("MT:") == text.writtenName && it.isMeshtastic == isMeshtastic
+        }
+    }
+
+    /** The author of a channel text when they are neither us nor one of the radio's contacts. */
+    private fun strangerBehind(text: MeshCoreCompanionCodec.Text): MeshCoreChannelSender? =
+        if (text.senderPrefix != null || text.isLocalMirror || contactBehind(text) != null) {
+            null
+        } else {
+            MeshCoreChannelSender.named(text.writtenName, groups[text.channel]?.isMeshtastic == true)
+        }
+
+    private suspend fun announce(stranger: MeshCoreChannelSender, emit: suspend (FromRadio) -> Unit) {
+        if (!announcedSenders.add(stranger.num)) return
+        val data =
+            Data.Builder()
+                .also {
+                    it.portnum = PortNum.NODEINFO_APP
+                    it.payload = stranger.user().encode().toByteString()
+                }
+                .build()
+        emit(packetFrom(stranger.num, checkNotNull(self).num, data))
+    }
+
+    private fun textPacket(text: MeshCoreCompanionCodec.Text, stranger: MeshCoreChannelSender?): MeshPacket? {
         val own = checkNotNull(self)
         val direct = text.senderPrefix != null
         val group = groups[text.channel]
-        val senderName = text.body.substringBefore(": ", "")
-        val peer =
-            if (direct) {
-                peers.values.singleOrNull { it.key.startsWith(checkNotNull(text.senderPrefix)) }
-            } else {
-                peers.values.singleOrNull {
-                    it.name.removeSuffix(" (MT)").removePrefix("MT:") == senderName &&
-                        it.isMeshtastic == (group?.isMeshtastic == true)
-                }
-            }
-        val localMirror =
-            text.hops == 0 && text.snr == 0f && (text.body.startsWith("(>>✓) ") || text.body.startsWith("(>>✗) "))
+        val peer = contactBehind(text)
+        val localMirror = text.isLocalMirror
         val unmarked = if (localMirror) text.body.substringAfter(") ") else text.body
-        val body =
-            if (direct || senderName.isBlank() || (!localMirror && peer == null)) {
-                unmarked
-            } else {
-                unmarked.substringAfter(": ")
-            }
-        val sender =
-            if (localMirror) own.num else peer?.num ?: if (group?.isMeshtastic == true) UNKNOWN_MT else UNKNOWN_MC
+        val authorKnown = localMirror || peer != null || stranger != null
+        val namesItsAuthor = !direct && text.writtenName.isNotBlank() && authorKnown
+        val body = if (namesItsAuthor) unmarked.substringAfter(": ") else unmarked
+        val unknown = if (group?.isMeshtastic == true) UNKNOWN_MT else UNKNOWN_MC
+        val sender = if (localMirror) own.num else peer?.num ?: stranger?.num ?: unknown
         val dest =
             if (direct) {
                 if (localMirror) peer?.num ?: return null else own.num

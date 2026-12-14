@@ -314,6 +314,9 @@ interface PacketRepository {
     /** Persists a message reaction (emoji). */
     suspend fun insertReaction(reaction: Reaction, myNodeNum: Int)
 
+    /** Hands every message and reaction of [fromId] to [toId]. */
+    suspend fun reassignSender(fromId: String, toId: String)
+
     /** Updates an existing reaction. */
     suspend fun updateReaction(reaction: Reaction)
 

@@ -48,6 +48,27 @@ val Node.meshProfile: MeshProfile
             MeshProfile.MESHTASTIC
         }
 
+/**
+ * Someone heard on a MeshCore channel whom the radio holds no contact for: a name, with no key and no way to answer.
+ */
+val Node.isNameOnlySender: Boolean
+    get() =
+        num and NODE_PREFIX_MASK == MESH_CORE_NODE_PREFIX &&
+            user.hw_model == HardwareModel.UNSET &&
+            user.is_unmessagable == true &&
+            !hasPKC
+
+/** A contact the radio holds a key for and can be written to, on a radio that reports no hardware for it. */
+val Node.isKeyedContact: Boolean
+    get() = user.hw_model == HardwareModel.UNSET && user.is_unmessagable != true && hasPKC
+
+val Node.isMarkedByUser: Boolean
+    get() = isFavorite || isIgnored || notes.isNotBlank()
+
+/** Name-only senders stay off the node list, as in MeshCore, unless the user marked one and has to find it again. */
+val Node.isListed: Boolean
+    get() = !isNameOnlySender || isMarkedByUser
+
 fun ChannelSet.conversationProfile(
     contact: ContactKey,
     node: Node? = null,

@@ -16,12 +16,15 @@
  */
 package org.meshtastic.core.model
 
+import okio.ByteString.Companion.encodeUtf8
 import org.meshtastic.proto.ChannelSet
 import org.meshtastic.proto.ChannelSettings
 import org.meshtastic.proto.HardwareModel
 import org.meshtastic.proto.User
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class MeshProfileTest {
     @Test
@@ -44,6 +47,22 @@ class MeshProfileTest {
         val retired = ContactKey.retiredBroadcast("saved")
         assertEquals(MeshProfile.MESHCORE, channels.conversationProfile(retired, retiredName = "MC:Public"))
         assertEquals(MeshProfile.MESHTASTIC, channels.conversationProfile(retired))
+    }
+
+    @Test
+    fun `a name heard on a channel stays off the node list unless the user marked it`() {
+        val user =
+            User.Builder()
+                .also {
+                    it.long_name = "Hill (MC)"
+                    it.is_unmessagable = true
+                }
+                .build()
+        val sender = Node(num = 0x4D100000, user = user)
+        val repeater = sender.copy(user = user.newBuilder().also { it.public_key = "key".encodeUtf8() }.build())
+        assertFalse(sender.isListed)
+        assertTrue(sender.copy(isIgnored = true).isListed)
+        assertTrue(repeater.isListed)
     }
 
     @Test

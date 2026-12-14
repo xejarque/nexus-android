@@ -145,6 +145,12 @@ class PacketRepositoryImpl(private val dbManager: DatabaseProvider, private val 
         }
     }
 
+    override suspend fun reassignSender(fromId: String, toId: String) {
+        withContext(dispatchers.io + NonCancellable) {
+            dbManager.withDb { it.packetDao().reassignSender(fromId, toId) }
+        }
+    }
+
     override suspend fun clearAllUnreadCounts() {
         withContext(dispatchers.io + NonCancellable) { dbManager.withDb { it.packetDao().clearAllUnreadCounts() } }
     }

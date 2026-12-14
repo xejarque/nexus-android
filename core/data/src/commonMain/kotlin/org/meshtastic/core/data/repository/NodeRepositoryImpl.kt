@@ -67,6 +67,7 @@ import org.meshtastic.core.model.MyNodeInfo
 import org.meshtastic.core.model.Node
 import org.meshtastic.core.model.NodeAddress
 import org.meshtastic.core.model.NodeSortOption
+import org.meshtastic.core.model.isListed
 import org.meshtastic.core.model.matchesSearch
 import org.meshtastic.core.model.util.onlineTimeThreshold
 import org.meshtastic.core.repository.NodeRepository
@@ -268,10 +269,13 @@ class NodeRepositoryImpl(
      * the table, so a collector adds no database query.
      */
     override val onlineNodeCount: Flow<Int> =
-        nodeDBbyNum.map { map -> map.values.count { it.lastHeard > onlineTimeThreshold() } }.distinctUntilChanged()
+        nodeDBbyNum
+            .map { map -> map.values.count { it.isListed && it.lastHeard > onlineTimeThreshold() } }
+            .distinctUntilChanged()
 
     /** Flow emitting the total number of nodes in the database, counted from [nodeDBbyNum]. */
-    override val totalNodeCount: Flow<Int> = nodeDBbyNum.map { it.size }.distinctUntilChanged()
+    override val totalNodeCount: Flow<Int> =
+        nodeDBbyNum.map { map -> map.values.count { it.isListed } }.distinctUntilChanged()
 
     override suspend fun setNodeNotes(num: Int, notes: String) =
         withContext(dispatchers.io) { nodeInfoWriteDataSource.setNodeNotes(num, notes) }
