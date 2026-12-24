@@ -37,16 +37,19 @@ data class MeshCoreChannel(val name: String, val key: ByteString) {
 
         /**
          * The MeshCore channel behind a radio channel named `JC:<name>` (or the older `MC:<name>`), whose PSK is the
-         * MeshCore key. A `#tag` name without a usable PSK gets the hashtag key, as the firmware does. Null for any
-         * other channel.
+         * MeshCore key. Without a usable PSK, `Public` gets its known key and a `#tag` name the hashtag key, as the
+         * firmware does: it ships those channels with a one-byte PSK. Null for any other channel.
          */
         @Suppress("ReturnCount")
         fun fromRadioChannel(radioName: String, psk: ByteString): MeshCoreChannel? {
             val prefix = JENCORE_CHANNEL_PREFIXES.firstOrNull { radioName.startsWith(it) } ?: return null
-            val name = radioName.substring(prefix.length).takeIf { it.isNotBlank() } ?: return null
+            val name = radioName.substring(prefix.length).trimStart(' ').takeIf { it.isNotBlank() } ?: return null
             val key =
                 when {
                     psk.size == KEY_SIZE -> psk
+
+                    // A 16-byte key pasted as its 32 hex digits.
+                    psk.size == 2 * KEY_SIZE && HEX_KEY.matches(psk.utf8()) -> psk.utf8().decodeHex()
 
                     psk.size == 2 * KEY_SIZE && psk.substring(KEY_SIZE).toByteArray().all { it.toInt() == 0 } ->
                         psk.substring(0, KEY_SIZE)
@@ -55,13 +58,20 @@ data class MeshCoreChannel(val name: String, val key: ByteString) {
 
                     else -> null
                 }
-            if (key != null) return MeshCoreChannel(name, key)
-            return if (name.startsWith("#")) hashtag(name) else null
+            return when {
+                key != null -> MeshCoreChannel(name, key)
+                name.equals(PUBLIC_NAME, ignoreCase = true) -> MeshCoreChannel(name, PUBLIC_KEY)
+                name.startsWith("#") -> hashtag(name)
+                else -> null
+            }
         }
     }
 }
 
 private val JENCORE_CHANNEL_PREFIXES = listOf("JC:", "MC:")
+private val HEX_KEY = Regex("^[0-9a-fA-F]{32}$")
+private const val PUBLIC_NAME = "Public"
+private val PUBLIC_KEY = "8b3387e9c5cdea6ac9e5edbaa115cd72".decodeHex()
 
 /**
  * [MESHCORE_KNOWN_CHANNELS] plus [extra] (usually the radio's own JC channels), without a second copy of a key already
@@ -80,7 +90,7 @@ fun meshCoreChannelsOf(channelSet: ChannelSet): List<MeshCoreChannel> =
  */
 val MESHCORE_KNOWN_CHANNELS: List<MeshCoreChannel> =
     listOf(
-        MeshCoreChannel("Public", "8b3387e9c5cdea6ac9e5edbaa115cd72".decodeHex()),
+        MeshCoreChannel(PUBLIC_NAME, PUBLIC_KEY),
         MeshCoreChannel.hashtag("#test"),
         MeshCoreChannel.hashtag("#bot"),
         MeshCoreChannel.hashtag("#wardriving"),

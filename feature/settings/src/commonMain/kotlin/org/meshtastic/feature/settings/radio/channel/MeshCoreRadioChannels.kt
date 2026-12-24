@@ -37,9 +37,13 @@ private const val PUBLIC_CHANNEL = "Public"
 internal val ChannelSettings.meshCoreName: String?
     get() = RADIO_PREFIXES.firstOrNull { name.startsWith(it) }?.let { name.removePrefix(it) }
 
+/** The key the radio uses for this channel, which its PSK may only stand for. */
+private val ChannelSettings.meshCoreKey: ByteString?
+    get() = MeshCoreChannel.fromRadioChannel(name, psk)?.key
+
 /** The 16-byte key to hand out in a share link; null when the channel has none of that size. */
 internal val ChannelSettings.meshCoreShareKey: ByteString?
-    get() = MeshCoreChannel.fromRadioChannel(name, psk)?.key?.takeIf { it.size == KEY_SIZE }
+    get() = meshCoreKey?.takeIf { it.size == KEY_SIZE }
 
 /**
  * The key MeshCore gives a channel of this [name]: a hashtag's comes from the name, the public channel's is known, and
@@ -78,7 +82,7 @@ internal sealed interface MeshCoreChannelAdd {
 internal fun List<ChannelSettings>.adding(
     channel: ChannelSettings,
     capacity: Int = CHANNEL_REPLACEMENT_SLOT_COUNT,
-): MeshCoreChannelAdd = if (any { it.meshCoreName != null && it.psk == channel.psk }) {
+): MeshCoreChannelAdd = if (any { it.meshCoreKey != null && it.meshCoreKey == channel.meshCoreKey }) {
     MeshCoreChannelAdd.AlreadyOnRadio
 } else {
     withInFreeSlot(channel, capacity)?.let(MeshCoreChannelAdd::Write) ?: MeshCoreChannelAdd.NoFreeSlot

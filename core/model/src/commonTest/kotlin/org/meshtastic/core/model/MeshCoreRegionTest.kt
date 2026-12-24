@@ -86,6 +86,11 @@ class MeshCoreRegionTest {
         // A hashtag without a usable PSK gets the hashtag key.
         val madrid = MeshCoreChannel.fromRadioChannel("JC:#madrid", "01".decodeHex())
         assertEquals(MeshCoreChannel.hashtag("#madrid"), madrid)
+        // So does Public, which the firmware ships with a one-byte PSK.
+        val public = MeshCoreChannel.fromRadioChannel("MC:Public", "01".decodeHex())
+        assertEquals("8b3387e9c5cdea6ac9e5edbaa115cd72", public?.key?.hex())
+        // A key pasted as hex digits is read as the key.
+        assertEquals(key, MeshCoreChannel.fromRadioChannel("MC:Friends", key.hex().encodeUtf8())?.key)
         assertNull(MeshCoreChannel.fromRadioChannel("LongFast", key))
         assertNull(MeshCoreChannel.fromRadioChannel("JC:Private", "01".decodeHex()))
         assertNull(MeshCoreChannel.fromRadioChannel("JC:", key))

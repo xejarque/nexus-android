@@ -67,6 +67,21 @@ class MeshCoreRadioChannelsTest {
     }
 
     @Test
+    fun `a channel the firmware ships with a short key is already on the radio`() {
+        val shipped =
+            ChannelSettings.Builder()
+                .also {
+                    it.name = "MC:Public"
+                    it.psk = "01".decodeHex()
+                }
+                .build()
+
+        val result = listOf(primary, shipped).adding(meshCoreChannelSettings("Public", meshCoreKeyFor("Public")))
+
+        assertEquals(MeshCoreChannelAdd.AlreadyOnRadio, result)
+    }
+
+    @Test
     fun `a scanned link writes its channel and removing never touches the primary`() {
         val written = mutableListOf<List<ChannelSettings>>()
         val refused = mutableListOf<MeshCoreChannelRefusal>()

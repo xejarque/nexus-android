@@ -20,6 +20,7 @@ import okio.ByteString
 import okio.ByteString.Companion.decodeHex
 import org.meshtastic.core.model.Channel
 import org.meshtastic.core.model.CompanionData
+import org.meshtastic.core.model.MeshCoreChannel
 import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.MeshtasticChannelCrypto
 import org.meshtastic.core.model.PhoneChannel
@@ -73,8 +74,9 @@ internal fun phoneChannels(data: CompanionData, channelSet: ChannelSet, radio: P
     return meshCore + meshtastic
 }
 
+/** Compares the key the radio uses, not the stored PSK: a slot may hold a short PSK that stands for a known key. */
 private fun ChannelSet.meshCoreSlot(keyHex: String): Int? = slotWhere { slot ->
-    slot.name.meshProfileOfChannelName() == MeshProfile.MESHCORE && slot.psk.hex() == keyHex
+    MeshCoreChannel.fromRadioChannel(slot.name, slot.psk)?.key?.hex() == keyHex
 }
 
 private fun ChannelSet.meshtasticSlot(name: String, psk: ByteString): Int? {
