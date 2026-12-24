@@ -10,6 +10,7 @@ name: Nexus Release
 #   NEXUS_KEY_PASSWORD        - key password
 #
 # Optional: GRADLE_ENCRYPTION_KEY and DEVELOCITY_ACCESS_KEY, only if the fork has its own cache.
+# Optional: GIPHY_API_KEY, bundled in the APK so GIF search works without each user adding a key.
 
 on:
   workflow_dispatch:
@@ -119,6 +120,18 @@ jobs:
             echo "keyPassword=${NEXUS_KEY_PASSWORD}"
           } > keystore.properties
 
+      - name: Load the GIPHY key
+        shell: bash
+        env:
+          GIPHY_API_KEY: ${{ secrets.GIPHY_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GIPHY_API_KEY" ]]; then
+            echo "::warning::GIPHY_API_KEY is not set: GIF search will ask each user for their own key."
+          fi
+          # Written even when empty, so BuildConfig.GIPHY_API_KEY always exists.
+          printf 'GIPHY_API_KEY=%s\n' "$GIPHY_API_KEY" > secrets.properties
+
       - name: Build the F-Droid release
         run: ./gradlew :androidApp:assembleFdroidRelease --stacktrace
 
@@ -181,7 +194,7 @@ jobs:
             androidApp/build/outputs/apk/fdroid/release/*.apk
             androidApp/build/outputs/apk/fdroid/release/SHA256SUMS
 
-      - name: Remove signing material
+      - name: Remove signing material and keys
         if: always()
         shell: bash
-        run: rm -f keystore.properties androidApp/jentastic-release.keystore
+        run: rm -f keystore.properties androidApp/jentastic-release.keystore secrets.properties
