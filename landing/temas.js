@@ -14,36 +14,21 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-// La página usa la paleta y la captura del tema elegido. En "Todo lo que hace", el móvil enseña los paquetes.
-const foto = document.getElementById("foto");
-const pie = document.getElementById("pie");
+// La página usa la paleta y las capturas del tema elegido.
+const fotos = document.querySelectorAll(".foto");
 const botones = [...document.querySelectorAll("[data-t]")];
-const funciones = document.getElementById("funciones");
-const ancho = matchMedia("(min-width: 861px)");
-let paquetes = false;
 
-function pintar() {
-  const tema = document.documentElement.dataset.tema;
-  foto.src = paquetes ? "img/paquetes.webp" : `img/tema-${tema}.webp`;
-  foto.alt = paquetes ? "Lista de paquetes de radio en MeshtaCore" : "Lista de nodos de MeshtaCore con batería, distancia y señal";
-  pie.textContent = paquetes ? "Lista de paquetes, con el tráfico según llega." : botones.find((b) => b.dataset.t === tema).dataset.pie;
+function elegir(tema) {
+  if (!botones.some((b) => b.dataset.t === tema)) return;
+  document.documentElement.dataset.tema = tema;
+  for (const b of botones) b.setAttribute("aria-pressed", String(b.dataset.t === tema));
+  for (const f of fotos) f.src = `img/tema-${tema}.webp`;
+  try {
+    localStorage.setItem("meshtacore-web-tema", tema);
+  } catch {}
 }
 
-for (const boton of botones) {
-  boton.addEventListener("click", () => {
-    document.documentElement.dataset.tema = boton.dataset.t;
-    for (const otro of botones) otro.setAttribute("aria-pressed", String(otro === boton));
-    paquetes = false;
-    pintar();
-  });
-}
-
-new IntersectionObserver(
-  ([entrada]) => {
-    const ahora = ancho.matches && entrada.isIntersecting;
-    if (ahora === paquetes) return;
-    paquetes = ahora;
-    pintar();
-  },
-  { rootMargin: "-45% 0px -45% 0px" },
-).observe(funciones);
+for (const b of botones) b.addEventListener("click", () => elegir(b.dataset.t));
+try {
+  elegir(localStorage.getItem("meshtacore-web-tema"));
+} catch {}
