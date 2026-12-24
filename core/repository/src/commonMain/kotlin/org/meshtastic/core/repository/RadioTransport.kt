@@ -52,6 +52,12 @@ interface RadioTransport {
     fun onTextStored(id: Int, sender: Int) {}
 
     /**
+     * Runs one line of the radio's own text CLI and returns its reply. Null when this transport has no such CLI, or the
+     * radio refused the command or did not answer. Neither the line nor the reply is stored or logged.
+     */
+    suspend fun runRadioCli(line: String): String? = null
+
+    /**
      * Initializes the transport after construction. Called by the factory once the transport has been fully created.
      *
      * This separates construction from side effects (connecting, launching coroutines), making transports easier to

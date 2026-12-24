@@ -17,4 +17,10 @@
 package org.meshtastic.feature.messaging
 
 /** How the route view names the two ends and the relays of a route. */
-internal data class RouteNames(val origin: String, val destination: String, val relay: (String) -> String)
+internal data class RouteNames(
+    val origin: String,
+    val destination: String,
+    val relay: (String) -> String,
+    /** True for our own message: each route is an echo of it that came back to this radio. */
+    val isEcho: Boolean = false,
+)

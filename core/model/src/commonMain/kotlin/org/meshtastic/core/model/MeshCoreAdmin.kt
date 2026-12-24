@@ -144,9 +144,11 @@ object MeshCoreAdminFrames {
         password: String,
         roomServer: Boolean,
         route: MeshCoreRoute = MeshCoreRoute.Flood(),
+        /** A room server sends every post newer than this; the default asks for no history. */
+        syncSince: Long = timestamp,
     ): ByteString {
         val passwordBytes = password.encodeToByteArray().let { it.copyOf(minOf(it.size, PASSWORD_MAX_BYTES)) }
-        val plain = le32(timestamp) + (if (roomServer) le32(timestamp) else ByteArray(0)) + passwordBytes
+        val plain = le32(timestamp) + (if (roomServer) le32(syncSince) else ByteArray(0)) + passwordBytes
         val payload =
             Buffer()
                 .writeByte(peer[0].toInt())

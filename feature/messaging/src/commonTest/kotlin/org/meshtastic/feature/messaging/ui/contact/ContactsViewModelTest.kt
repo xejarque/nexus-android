@@ -78,6 +78,10 @@ class ContactsViewModelTest {
                 snackbarManager = SnackbarManager(),
                 radioConfigRepository = radioConfigRepository,
                 connectionStateProvider = connectionStateProvider,
+                phoneChannelRepository =
+                mock<org.meshtastic.core.repository.PhoneChannelRepository> {
+                    every { state } returns MutableStateFlow(org.meshtastic.core.repository.PhoneChannelsState())
+                },
             )
     }
 
@@ -105,6 +109,11 @@ class ContactsViewModelTest {
                 SnackbarManager(),
                 radioConfigRepository,
                 connectionStateProvider,
+                phoneChannelRepository =
+                mock<org.meshtastic.core.repository.PhoneChannelRepository> {
+                    every { state } returns
+                        MutableStateFlow(org.meshtastic.core.repository.PhoneChannelsState())
+                },
             )
 
         viewModel.unreadCountTotal.test {
@@ -140,6 +149,11 @@ class ContactsViewModelTest {
                 SnackbarManager(),
                 radioConfigRepository,
                 connectionStateProvider,
+                phoneChannelRepository =
+                mock<org.meshtastic.core.repository.PhoneChannelRepository> {
+                    every { state } returns
+                        MutableStateFlow(org.meshtastic.core.repository.PhoneChannelsState())
+                },
             )
 
         viewModel.collapsedSections.test {
@@ -193,6 +207,11 @@ class ContactsViewModelTest {
                 SnackbarManager(),
                 radioConfigRepository,
                 connectionStateProvider,
+                phoneChannelRepository =
+                mock<org.meshtastic.core.repository.PhoneChannelRepository> {
+                    every { state } returns
+                        MutableStateFlow(org.meshtastic.core.repository.PhoneChannelsState())
+                },
             )
 
         viewModel.contactList.test {
@@ -268,6 +287,10 @@ class ContactsViewModelTest {
                 SnackbarManager(),
                 radioConfigRepository,
                 connectionStateProvider,
+                phoneChannelRepository =
+                mock<org.meshtastic.core.repository.PhoneChannelRepository> {
+                    every { state } returns MutableStateFlow(org.meshtastic.core.repository.PhoneChannelsState())
+                },
             )
 
         var result: Boolean? = null

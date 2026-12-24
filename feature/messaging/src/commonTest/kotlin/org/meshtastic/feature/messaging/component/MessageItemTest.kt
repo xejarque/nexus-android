@@ -63,6 +63,19 @@ import kotlin.test.assertEquals
 class MessageItemTest {
 
     @Test
+    fun aGifWaitsForATapWhenAutoLoadIsOff() = runComposeUiTest {
+        val testNode = NodePreviewParameterProvider().minnieMouse
+        val message = directMessage(node = testNode, snr = null).copy(text = "g:JgWZYoIgjzsIQO8joZ")
+
+        setContent {
+            MessageItem(message = message, node = testNode, selected = false, ourNode = testNode, autoLoadGifs = false)
+        }
+
+        onNodeWithText("Load GIF", useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithText("g:JgWZYoIgjzsIQO8joZ", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun mqttIconIsDisplayedWhenViaMqttIsTrue() = runComposeUiTest {
         val testNode = NodePreviewParameterProvider().minnieMouse
         val messageWithMqtt =

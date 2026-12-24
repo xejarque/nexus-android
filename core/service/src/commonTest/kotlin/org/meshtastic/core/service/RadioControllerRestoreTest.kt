@@ -110,6 +110,7 @@ class RadioControllerRestoreTest {
                 radioConfigRepository = radioConfigRepository,
                 scope = scope.asServiceScope(),
                 deviceAddressChangeHook = {},
+                meshCoreTapbacks = org.meshtastic.core.repository.MeshCoreTapbacks.None,
             )
         }
     }

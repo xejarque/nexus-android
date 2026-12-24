@@ -30,9 +30,11 @@ import org.meshtastic.core.repository.RadioController
 import org.meshtastic.core.ui.qr.reportingChannelUpdateFailure
 import org.meshtastic.core.ui.util.SnackbarManager
 import org.meshtastic.core.ui.util.importChannelSet
+import org.meshtastic.core.ui.util.writeChannelSlots
 import org.meshtastic.core.ui.viewmodel.safeLaunch
 import org.meshtastic.core.ui.viewmodel.stateInWhileSubscribed
 import org.meshtastic.proto.ChannelSet
+import org.meshtastic.proto.ChannelSettings
 import org.meshtastic.proto.Config
 import org.meshtastic.proto.LocalConfig
 
@@ -99,6 +101,16 @@ class ChannelViewModel(
                 importChannelSet(channelSet, radioController, radioConfigRepository)
             }
             analytics.trackAction("channel_update", mapOf("num_channels" to channelSet.settings.size))
+        }
+    }
+
+    /** Writes one entry per radio slot, so channels keep their numbers. */
+    fun writeSlots(slots: List<ChannelSettings>) {
+        safeLaunch(tag = "writeSlots") {
+            snackbarManager.reportingChannelUpdateFailure(retry = { writeSlots(slots) }) {
+                writeChannelSlots(slots, radioController, radioConfigRepository)
+            }
+            analytics.trackAction("channel_update", mapOf("num_channels" to slots.size))
         }
     }
 

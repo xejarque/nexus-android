@@ -18,6 +18,7 @@ package org.meshtastic.feature.settings.update
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,6 +30,7 @@ import org.meshtastic.core.common.BuildConfigProvider
 import org.meshtastic.core.common.util.nowMillis
 import org.meshtastic.core.network.service.AppRelease
 import org.meshtastic.core.network.service.AppUpdateService
+import org.meshtastic.core.network.service.apkFor
 import org.meshtastic.core.network.service.appVersionNumbers
 import org.meshtastic.core.network.service.isNewerAppVersion
 import org.meshtastic.core.repository.AppUpdatePrefs
@@ -113,6 +115,45 @@ class AppUpdateViewModel(
                 }
             if (release != null) uiPrefs.updateAppUpdate { it.copy(lastCheckMillis = nowMillis) }
         }
+    }
+
+    private val _install = MutableStateFlow<AppUpdateInstallState>(AppUpdateInstallState.Idle)
+    val install: StateFlow<AppUpdateInstallState> = _install.asStateFlow()
+    private var installJob: Job? = null
+
+    /** Whether [release] has an APK that can replace this build; without one only its page can be opened. */
+    fun canInstall(release: AppRelease, installer: AppUpdateInstaller?): Boolean =
+        installer != null && release.apkFor(installer.abis, buildConfig.versionName) != null
+
+    /** Downloads [release]'s APK, checks it and asks the system to install it. */
+    fun install(release: AppRelease, installer: AppUpdateInstaller) {
+        val file = release.apkFor(installer.abis, buildConfig.versionName) ?: return
+        if (installJob?.isActive == true) return
+        _install.value = AppUpdateInstallState.Downloading(0f)
+        installJob = viewModelScope.launch {
+            val outcome = service.installUpdate(file, installer) { _install.value = it }
+            _install.value =
+                if (outcome == AppUpdateOutcome.INSTALLED || outcome == AppUpdateOutcome.CANCELLED) {
+                    AppUpdateInstallState.Idle
+                } else {
+                    AppUpdateInstallState.Failed(outcome, release.pageUrl)
+                }
+        }
+    }
+
+    private var asked: AppUpdateInstallState.NeedsConsent? = null
+
+    /** Opens the system's dialog for [state] by itself the first time only; coming back from it must not reopen it. */
+    fun askOnce(state: AppUpdateInstallState.NeedsConsent) {
+        if (asked === state) return
+        asked = state
+        state.ask()
+    }
+
+    /** Stops a download or a pending install, or closes the note that one failed. */
+    fun cancelInstall() {
+        installJob?.cancel()
+        _install.value = AppUpdateInstallState.Idle
     }
 
     fun dismissOffer() {

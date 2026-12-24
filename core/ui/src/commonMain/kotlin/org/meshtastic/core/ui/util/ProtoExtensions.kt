@@ -183,6 +183,22 @@ suspend fun importChannelSet(
 }
 
 /**
+ * Writes [slots], one entry per radio slot, touching only the ones that changed. Unlike [importChannelSet] it never
+ * closes a gap, so every channel stays on its number.
+ */
+suspend fun writeChannelSlots(
+    slots: List<ChannelSettings>,
+    radioController: RadioController,
+    radioConfigRepository: RadioConfigRepository,
+) {
+    val current = radioConfigRepository.channelSetFlow.first().settings
+    val changes = getChannelList(slots, current)
+    if (changes.isEmpty()) return
+    radioController.editLocalSettings { changes.forEach { setChannel(it) } }
+    withContext(NonCancellable) { radioConfigRepository.updateChannelSet(settingsList = slots, loraConfig = null) }
+}
+
+/**
  * Builds the filtered ADD-mode preview for QR import: existing channels followed by only the unique incoming channels.
  *
  * Incoming channels that are semantic duplicates (same effective name + effective PSK) of an existing or earlier

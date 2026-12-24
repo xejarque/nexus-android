@@ -40,6 +40,7 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.annotation.KoinViewModel
 import org.koin.core.parameter.parametersOf
+import org.meshtastic.core.navigation.JenCoreRoute
 import org.meshtastic.core.navigation.NodesRoute
 import org.meshtastic.core.navigation.Route
 import org.meshtastic.core.navigation.SettingsRoute
@@ -303,6 +304,7 @@ fun EntryProviderScope<NavKey>.settingsGraph(
         AdministrationScreen(
             viewModel = radioConfigViewModelProvider(null),
             onBack = dropUnlessResumed { backStack.removeLastOrNull() },
+            onOpenRadioCommands = dropUnlessResumed { backStack.add(JenCoreRoute.RadioCommands) },
         )
     }
 

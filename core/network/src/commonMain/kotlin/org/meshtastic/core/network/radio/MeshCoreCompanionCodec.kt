@@ -18,6 +18,7 @@ package org.meshtastic.core.network.radio
 
 import okio.Buffer
 import okio.ByteString
+import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
 import org.meshtastic.core.model.MeshCoreFrameParser
 
@@ -38,6 +39,7 @@ internal object MeshCoreCompanionCodec {
     const val CHANNEL_TEXT = 0x11
     const val CHANNEL_INFO = 0x12
     const val CHANNEL_DATA = 0x1B
+    const val CLI_REPLY = 0x1D
     const val ADVERT = 0x80
     const val SEND_CONFIRMED = 0x82
     const val MESSAGE_WAITING = 0x83
@@ -48,6 +50,10 @@ internal object MeshCoreCompanionCodec {
     const val GET_CONTACTS = 0x04
     const val GET_DEVICE_TIME = 0x05
     const val SYNC_NEXT_MESSAGE = 0x0A
+    const val RUN_CLI_COMMAND = 0x42
+
+    /** ZephtaCore's MAX_FRAME_SIZE: the command byte and the line share one frame. */
+    const val MAX_CLI_LINE_BYTES = 175
     const val MAX_TEXT_BYTES = 160
     const val KEY_PREFIX_SIZE = 6
     private const val PUBLIC_KEY_SIZE = 32
@@ -94,6 +100,32 @@ internal object MeshCoreCompanionCodec {
     fun startApp(): ByteArray = Buffer().writeByte(0x01).write(ByteArray(7)).writeUtf8("Nexus").readByteArray()
 
     fun getChannel(index: Int): ByteArray = byteArrayOf(0x1F, index.toByte())
+
+    /** Writes a slot; an empty name with a zero key frees it. */
+    fun setChannel(index: Int, name: String, secret: ByteString): ByteArray {
+        val nameBytes = name.encodeUtf8()
+        require(nameBytes.size < NAME_SIZE) { "MeshCore channel name too long" }
+        require(secret.size == SECRET_SIZE) { "MeshCore Companion channels take a 16 byte key" }
+        return Buffer()
+            .writeByte(0x20)
+            .writeByte(index)
+            .write(nameBytes)
+            .write(ByteArray(NAME_SIZE - nameBytes.size))
+            .write(secret)
+            .readByteArray()
+    }
+
+    /** A CLI line behind a two digit `NN|` tag, which the firmware echoes at the start of its reply. */
+    fun runCli(tag: Int, line: String): ByteArray =
+        Buffer().writeByte(RUN_CLI_COMMAND).writeUtf8(cliTag(tag)).writeUtf8(line).readByteArray()
+
+    /** The text of a `CLI_REPLY` to the command sent with [tag]; null when the frame answers another one. */
+    fun cliReply(frame: ByteArray, tag: Int): String? {
+        val text = frame.decodeToString(1, frame.size).substringBefore('\u0000')
+        return text.takeIf { it.startsWith(cliTag(tag)) }?.removePrefix(cliTag(tag))
+    }
+
+    private fun cliTag(tag: Int) = "${tag % 100}".padStart(2, '0') + "|"
 
     fun getContact(key: ByteString): ByteArray = Buffer().writeByte(0x1E).write(key).readByteArray()
 

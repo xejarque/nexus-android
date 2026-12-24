@@ -20,6 +20,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okio.ByteString
 import okio.ByteString.Companion.decodeHex
 import org.koin.core.annotation.KoinViewModel
 import org.meshtastic.core.common.util.nowMillis
@@ -36,8 +38,10 @@ import org.meshtastic.core.di.CoroutineDispatchers
 import org.meshtastic.core.model.MeshCoreIdentity
 import org.meshtastic.core.model.RawTunnelContact
 import org.meshtastic.core.model.RawTunnelKind
+import org.meshtastic.core.model.RepeaterSample
 import org.meshtastic.core.repository.JenCoreRawRepository
 import org.meshtastic.core.repository.MeshCoreAdminStore
+import org.meshtastic.core.repository.MeshCoreToolsPrefs
 import org.meshtastic.core.repository.PacketHandler
 import org.meshtastic.core.repository.StoredMeshCoreIdentity
 import org.meshtastic.core.resources.Res
@@ -69,6 +73,7 @@ class RepeaterAdminViewModel(
     packetHandler: PacketHandler,
     private val dispatchers: CoroutineDispatchers,
     private val snackbarManager: SnackbarManager,
+    private val toolsPrefs: MeshCoreToolsPrefs,
     private val resolveUiText: suspend (UiText) -> String = { it.resolve() },
 ) : ViewModel() {
     private val sender = RawFrameSender(packetHandler)
@@ -96,15 +101,33 @@ class RepeaterAdminViewModel(
             }
             _trusted.value =
                 withContext(dispatchers.io) { runCatching { store.trustedKeys() }.getOrDefault(emptySet()) }
-            engine.value = RepeaterAdminEngine(loaded, RisingClock { nowSeconds }, nowMillis = { nowMillis })
+            engine.value =
+                RepeaterAdminEngine(
+                    me = loaded,
+                    clock = RisingClock { nowSeconds },
+                    nowMillis = { nowMillis },
+                    manualRoute = { toolsPrefs.manualRoutes.value[it]?.toDirectRoute() },
+                )
             _identity.value = AdminIdentity.Ready(loaded.publicKey.hex())
         }
         viewModelScope.launch {
             rawRepository.incomingFrames.collect { packet ->
-                if (packet.kind == RawTunnelKind.MESHCORE) engine.value?.receive(packet.frame)
+                if (packet.kind == RawTunnelKind.MESHCORE) receive(packet.frame)
             }
         }
     }
+
+    /** Hands [frame] to the engine and keeps whatever new readings it brought. */
+    private fun receive(frame: ByteString) {
+        val current = engine.value ?: return
+        val before = current.sessions.value
+        if (!current.receive(frame)) return
+        current.sessions.value.forEach { (keyHex, session) ->
+            session.newSamples(before[keyHex]).forEach { toolsPrefs.addSample(keyHex, it) }
+        }
+    }
+
+    fun history(keyHex: String): Flow<List<RepeaterSample>> = toolsPrefs.history(keyHex)
 
     @Suppress("TooGenericExceptionCaught")
     private fun loadIdentity(): MeshCoreIdentity? = try {

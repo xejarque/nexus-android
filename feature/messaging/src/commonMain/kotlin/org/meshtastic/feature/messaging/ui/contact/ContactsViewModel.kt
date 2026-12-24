@@ -46,9 +46,10 @@ import org.meshtastic.core.common.util.nowMillis
 import org.meshtastic.core.model.Contact
 import org.meshtastic.core.model.ContactKey
 import org.meshtastic.core.model.DataPacket
-import org.meshtastic.core.model.MeshProfile
+import org.meshtastic.core.model.GifLink
 import org.meshtastic.core.model.MyNodeInfo
 import org.meshtastic.core.model.NodeAddress
+import org.meshtastic.core.model.PhoneChannelNumbers
 import org.meshtastic.core.model.conversationProfile
 import org.meshtastic.core.model.effectiveLongName
 import org.meshtastic.core.model.hasDirectMessagePath
@@ -60,6 +61,8 @@ import org.meshtastic.core.model.util.isChannelPlaceholder
 import org.meshtastic.core.repository.ConnectionStateProvider
 import org.meshtastic.core.repository.NodeRepository
 import org.meshtastic.core.repository.PacketRepository
+import org.meshtastic.core.repository.PhoneChannelRepository
+import org.meshtastic.core.repository.PhoneChannelsState
 import org.meshtastic.core.repository.RadioConfigRepository
 import org.meshtastic.core.ui.util.SnackbarManager
 import org.meshtastic.core.ui.viewmodel.safeLaunch
@@ -75,6 +78,7 @@ class ContactsViewModel(
     private val snackbarManager: SnackbarManager,
     radioConfigRepository: RadioConfigRepository,
     connectionStateProvider: ConnectionStateProvider,
+    phoneChannelRepository: PhoneChannelRepository,
 ) : ViewModel() {
     val ourNodeInfo = nodeRepository.ourNodeInfo
 
@@ -97,6 +101,9 @@ class ContactsViewModel(
 
     val channels =
         radioConfigRepository.channelSetFlow.stateInWhileSubscribed(initialValue = ChannelSet.Builder().build())
+
+    /** The radio's channels together with the ones the phone keeps. */
+    private val allChannels = combine(channels, phoneChannelRepository.state, ::Pair)
 
     // Combine node info and myId to reduce argument count in subsequent combines
     private val identityFlow: Flow<Pair<MyNodeInfo?, String?>> =
@@ -131,10 +138,10 @@ class ContactsViewModel(
         combine(
             identityFlow,
             packetRepository.getContacts(),
-            channels,
+            allChannels,
             packetRepository.getContactSettings(),
             nodeProjection,
-        ) { identity, contacts, channelSet, settings, projection ->
+        ) { identity, contacts, (channelSet, phoneChannels), settings, projection ->
             val localIsLicensed = projection
             val (myNodeInfo, _) = identity
             val myNodeNum = myNodeInfo?.myNodeNum ?: return@combine emptyList<Contact>()
@@ -147,15 +154,14 @@ class ContactsViewModel(
                         val contactKey = ContactKey.broadcast(index).value
                         val data = DataPacket(bytes = null, dataType = 1, time = 0L, channel = index)
                         contactKey to data
-                    }
+                    } +
+                    phoneChannels.channels
+                        .filter { it.listed }
+                        .associate { channel ->
+                            val data = DataPacket(bytes = null, dataType = 1, time = 0L, channel = channel.number)
+                            ContactKey.broadcast(channel.number).value to data
+                        }
 
-            val meshtasticSlots =
-                placeholder.keys
-                    .filter { key ->
-                        channelSet.conversationProfile(ContactKey(key)) == MeshProfile.MESHTASTIC
-                    }
-                    .withIndex()
-                    .associate { it.value to it.index }
             (contacts + (placeholder - contacts.keys)).entries.collectionsMap { entry ->
                 val contactKey = entry.key
                 val packetData = entry.value
@@ -177,7 +183,9 @@ class ContactsViewModel(
                         isRetired -> settings[contactKey]?.displayName.orEmpty()
 
                         toBroadcast ->
-                            channelSet.getChannel(packetData.channel)?.name ?: "Channel ${packetData.channel}"
+                            channelSet.getChannel(packetData.channel)?.name
+                                ?: phoneChannels.channel(packetData.channel)?.name
+                                ?: "Channel ${packetData.channel}"
 
                         else -> node.effectiveLongName
                     }
@@ -187,12 +195,16 @@ class ContactsViewModel(
                     shortName =
                     when {
                         isRetired -> longName.take(RETIRED_SHORT_NAME_LENGTH)
-                        toBroadcast -> (meshtasticSlots[contactKey] ?: packetData.channel).toString()
+
+                        // The radio's slot number, as the channel editor shows it.
+                        toBroadcast -> packetData.channel.toString()
+
                         else -> shortName
                     },
                     longName = longName,
                     lastMessageTime = if (packetData.time != 0L) packetData.time else null,
-                    lastMessageText = if (fromLocal) packetData.text else "$shortName: ${packetData.text}",
+                    lastMessageText =
+                    packetData.text?.let(GifLink::previewText).let { if (fromLocal) it else "$shortName: $it" },
                     unreadCount = packetRepository.getUnreadCount(contactKey),
                     messageCount = packetRepository.getMessageCount(contactKey),
                     isMuted = settings[contactKey]?.isMuted == true,
@@ -202,6 +214,7 @@ class ContactsViewModel(
                     // retired channel has no slot at all, so nothing can be sent there either.
                     isUnmessageable =
                     isRetired ||
+                        (toBroadcast && phoneChannels.cannotSendOn(packetData.channel)) ||
                         (user.is_unmessagable ?: false) ||
                         (!toBroadcast && !node.hasDirectMessagePath(localIsLicensed)),
                     isRetired = isRetired,
@@ -289,3 +302,7 @@ fun Contact.section(): ContactSection =
     } else {
         ContactSection.DIRECT_MESSAGES
     }
+
+/** A phone channel that was removed, or that the connected radio cannot carry. */
+private fun PhoneChannelsState.cannotSendOn(number: Int): Boolean =
+    PhoneChannelNumbers.isPhoneChannel(number) && channel(number)?.usable != true

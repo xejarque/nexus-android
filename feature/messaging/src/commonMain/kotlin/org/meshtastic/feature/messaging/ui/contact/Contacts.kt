@@ -37,6 +37,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -143,6 +144,7 @@ import org.meshtastic.core.resources.unmute_selected
 import org.meshtastic.core.resources.unpin_selected
 import org.meshtastic.core.ui.component.MainAppBar
 import org.meshtastic.core.ui.component.MeshCorePane
+import org.meshtastic.core.ui.component.MeshProfileSelectorClearance
 import org.meshtastic.core.ui.component.MeshProtocolTab
 import org.meshtastic.core.ui.component.MeshProtocolTabs
 import org.meshtastic.core.ui.component.MeshtasticDialog
@@ -181,6 +183,7 @@ fun ContactsScreen(
     scrollToTopEvents: Flow<ScrollToTopEvent>?,
     activeContactKey: String?,
     meshCore: MeshCorePane? = null,
+    alerts: @Composable () -> Unit = {},
 ) {
     var protocolTab by rememberSaveable { mutableStateOf(MeshProtocolTab.MESHTASTIC) }
     val showMeshCore = meshCore != null && protocolTab == MeshProtocolTab.MESHCORE
@@ -330,6 +333,7 @@ fun ContactsScreen(
                 meshCore.content()
                 return@Column
             }
+            if (!isSelectionModeActive) alerts()
             if (isSelectionModeActive) {
                 // Display selection toolbar when in selection mode
                 SelectionToolbar(
@@ -627,7 +631,11 @@ private fun ContactListView(
     val channelsTitle = stringResource(Res.string.channels)
     val dmTitle = stringResource(Res.string.direct_messages)
 
-    LazyColumn(state = listState, modifier = modifier.fillMaxSize()) {
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = MeshProfileSelectorClearance),
+    ) {
         if (contacts.isEmpty()) {
             item(key = "empty") {
                 Text(

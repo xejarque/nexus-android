@@ -130,6 +130,7 @@ fun ScannedQrCodeDialog(
         onDismiss = onDismiss,
         maxChannels = maxChannels,
         onConfirm = viewModel::setChannels,
+        onAdd = viewModel::addChannels,
     )
 }
 
@@ -144,6 +145,7 @@ fun ScannedQrCodeDialog(
     incoming: ChannelSet,
     onDismiss: () -> Unit,
     maxChannels: Int = DEFAULT_MAX_CHANNELS,
+    onAdd: ((ChannelSet) -> Unit)? = null,
     onConfirm: (ChannelSet) -> Unit,
 ) {
     var shouldReplace by rememberSaveable { mutableStateOf(incoming.lora_config != null) }
@@ -341,7 +343,7 @@ fun ScannedQrCodeDialog(
             TextButton(
                 onClick = {
                     onDismiss()
-                    onConfirm(selectedChannelSet)
+                    if (shouldReplace) onConfirm(selectedChannelSet) else (onAdd ?: onConfirm)(selectedChannelSet)
                 },
                 enabled = radioChannelsLoaded && selectedChannelSet.settings.size in 1..effectiveMaxChannels,
                 colors =

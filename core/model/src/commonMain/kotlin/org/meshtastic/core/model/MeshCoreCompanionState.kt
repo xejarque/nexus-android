@@ -139,6 +139,8 @@ data class CompanionData(
     val messages: List<CompanionMessage> = emptyList(),
     /** Phone time each conversation was last opened, epoch millis. */
     val lastRead: Map<String, Long> = emptyMap(),
+    /** The channels of the main chat list that live on the phone. */
+    val phone: PhoneChannelData = PhoneChannelData(),
 ) {
     fun unread(conversation: String): Int {
         val since = lastRead[conversation] ?: 0

@@ -45,6 +45,7 @@ import org.meshtastic.core.navigation.NodesRoute
 import org.meshtastic.core.navigation.SettingsRoute
 import org.meshtastic.core.ui.component.MeshCorePane
 import org.meshtastic.core.ui.component.ScrollToTopEvent
+import org.meshtastic.feature.messaging.alerts.MessagingAlerts
 
 @Composable
 fun AdaptiveContactsScreen(
@@ -66,5 +67,6 @@ fun AdaptiveContactsScreen(
         scrollToTopEvents = scrollToTopEvents,
         activeContactKey = null,
         meshCore = meshCore,
+        alerts = { MessagingAlerts() },
     )
 }

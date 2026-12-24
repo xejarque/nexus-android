@@ -1,0 +1,19 @@
+<resources>
+    <string name="mc_panel_title">Mi panel</string>
+    <string name="mc_panel_tabs">Pestañas visibles</string>
+    <string name="mc_panel_app">Aplicación</string>
+    <string name="mc_panel_lagoon">Laguna</string>
+    <string name="mc_panel_sunset">Atardecer</string>
+    <string name="mc_panel_traffic">Tráfico · últimos 15 min</string>
+    <string name="mc_panel_show">Mostrar tráfico</string>
+    <string name="mc_panel_contacts">Contactos guardados</string>
+    <string name="mc_panel_packets">Paquetes recientes</string>
+    <string name="mc_panel_edit">Personalizar</string>
+    <string name="mc_style_aurora">Aurora</string>
+    <string name="mc_style_kiekr">Kiekr</string>
+    <string name="mc_style_ember">Brasa</string>
+    <string name="mc_style_orchid">Orquídea</string>
+    <string name="mc_style_glacier">Glaciar</string>
+    <string name="mc_style_title">Temas de MeshtaCore</string>
+    <string name="mc_style_modes">Modos estándar</string>
+</resources>

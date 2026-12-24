@@ -176,6 +176,8 @@ class MeshMessageProcessorImplTest {
         adsbRepository = lazy { adsbRepository },
         meshCoreCompanion =
         lazy { mock<org.meshtastic.core.repository.MeshCoreCompanionRepository>(MockMode.autofill) },
+        lazy { mock<org.meshtastic.core.repository.PhoneChannelRepository>(MockMode.autofill) },
+        meshCoreObserver = lazy { mock<org.meshtastic.core.repository.MeshCoreObserver>(MockMode.autofill) },
         scope = scope.asServiceScope(),
     )
 

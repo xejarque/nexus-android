@@ -24,7 +24,8 @@ data class StoredMeshCoreIdentity(val publicKeyHex: String, val privateKeyHex: S
  * before sending a password to them.
  *
  * Platform implementations use secure storage (EncryptedSharedPreferences on Android, a keystore-encrypted file on
- * desktop). Repeater passwords are never stored.
+ * desktop). Repeater passwords are never stored. The MQTT observer's settings, broker password included, are kept here
+ * too.
  */
 interface MeshCoreAdminStore {
     fun identity(): StoredMeshCoreIdentity?
@@ -35,4 +36,9 @@ interface MeshCoreAdminStore {
     fun trustedKeys(): Set<String>
 
     fun trust(publicKeyHex: String)
+
+    /** The observer settings as stored by [saveObserverSettings], or null. */
+    fun observerSettings(): String?
+
+    fun saveObserverSettings(text: String)
 }

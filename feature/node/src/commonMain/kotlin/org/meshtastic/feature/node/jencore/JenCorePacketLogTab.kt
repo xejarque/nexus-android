@@ -48,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import org.meshtastic.core.model.MeshCoreHashNames
@@ -62,7 +63,6 @@ import org.meshtastic.core.resources.jencore_no_packets
 import org.meshtastic.core.resources.jencore_packet_search
 import org.meshtastic.core.resources.jencore_packets_no_match
 import org.meshtastic.core.resources.jencore_packets_shown
-import org.meshtastic.core.resources.jencore_source_meshcore
 import org.meshtastic.core.resources.jencore_source_rnode
 import org.meshtastic.core.resources.jencore_stats
 import org.meshtastic.core.resources.jencore_type_count
@@ -75,6 +75,7 @@ import org.meshtastic.core.resources.packets_source_meshtastic
 import org.meshtastic.core.resources.packets_view_cards
 import org.meshtastic.core.resources.packets_view_compact
 import org.meshtastic.core.resources.packets_view_table
+import org.meshtastic.core.resources.protocol_tab_meshcore
 import org.meshtastic.core.ui.icon.BarChart
 import org.meshtastic.core.ui.icon.Close
 import org.meshtastic.core.ui.icon.Delete
@@ -94,6 +95,7 @@ private val PacketFilterSaver =
                 filter.typeNames.joinToString("\u0000"),
                 filter.minRssi?.toString().orEmpty(),
                 filter.windowMillis?.toString().orEmpty(),
+                filter.repeaters.joinToString(","),
             )
         },
         restore = { saved ->
@@ -107,6 +109,7 @@ private val PacketFilterSaver =
                 typeNames = saved.getOrNull(5).orEmpty().split("\u0000").filter { it.isNotEmpty() }.toSet(),
                 minRssi = saved.getOrNull(6)?.toIntOrNull(),
                 windowMillis = saved.getOrNull(7)?.toLongOrNull(),
+                repeaters = saved.getOrNull(8).orEmpty().split(",").filter { it.isNotEmpty() }.toSet(),
             )
         },
     )
@@ -126,68 +129,102 @@ internal fun PacketLogTab(
     contacts: List<RawTunnelContact>,
     now: Long,
     onClear: () -> Unit,
+    beforeFilters: @Composable () -> Unit = {},
 ) {
-    if (rows.isEmpty()) {
-        CenteredNote(stringResource(Res.string.jencore_no_packets))
-        return
-    }
     var showStats by rememberSaveable { mutableStateOf(false) }
     var view by rememberSaveable { mutableStateOf(PacketView.CARDS) }
     var filter by rememberSaveable(stateSaver = PacketFilterSaver) { mutableStateOf(PacketFilter()) }
     var opened by remember { mutableStateOf<JenCorePacketRow?>(null) }
+    var frozen by remember { mutableStateOf<List<JenCorePacketRow>?>(null) }
+    val listed = frozen ?: rows
+    val waiting = remember(rows, frozen) { frozen?.let { rows.countNewSince(it) } ?: 0 }
     val names = remember(contacts) { MeshCoreHashNames.from(contacts) }
-    val shown = remember(rows, filter, names, now) { rows.filteredBy(filter, names, now) }
-    val inProtocol = remember(rows, filter.protocol) { rows.filter { filter.protocol.includes(it.source) } }
+    val shown = remember(listed, filter, names, now) { listed.filteredBy(filter, names, now) }
+    val inProtocol = remember(listed, filter.protocol) { listed.filter { filter.protocol.includes(it.source) } }
+    val repeaters = remember(inProtocol) { inProtocol.repeaterCounts() }
     val typeCounts = remember(inProtocol) { inProtocol.typeLabelCounts() }
     val sources =
         remember(inProtocol) { PacketSource.entries.filter { source -> inProtocol.any { it.source == source } } }
-    opened?.let { PacketDetailDialog(row = it, onDismiss = { opened = null }) }
+    opened?.let { PacketDetailDialog(row = it, names = names, onDismiss = { opened = null }) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        ProtocolRow(
-            protocol = filter.protocol,
-            // A protocol change keeps the search but drops type and source picks that belong to the old one.
-            onProtocol = {
-                filter = filter.copy(protocol = it, types = emptySet(), typeNames = emptySet(), sources = emptySet())
-            },
-            view = view,
-            onView = { view = it },
-        )
-        PacketSearchField(text = filter.text, onText = { filter = filter.copy(text = it) })
-        PacketFilterRow(
-            showStats = showStats,
-            onToggleStats = { showStats = !showStats },
-            filter = filter,
-            onFilter = { filter = it },
-            sources = sources,
-            typeCounts = typeCounts,
-        )
-        ShownLine(shown = shown.size, total = rows.size, onClear = onClear)
-        when {
-            shown.isEmpty() -> CenteredNote(stringResource(Res.string.jencore_packets_no_match))
-
-            showStats -> PacketStats(stats = remember(shown, now) { shown.trafficStats(now) }, names = names)
-
-            view == PacketView.TABLE -> PacketTable(rows = shown, names = names, onOpen = { opened = it })
-
-            view == PacketView.COMPACT ->
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(shown, key = { it.key }) { row ->
-                        CompactPacketRow(row = row, names = names, onOpen = { opened = row })
-                    }
+    val controls: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            beforeFilters()
+            ProtocolRow(
+                protocol = filter.protocol,
+                onProtocol = { filter = filter.switchedTo(it) },
+                view = view,
+                onView = { view = it },
+            )
+            PacketSearchField(text = filter.text, onText = { filter = filter.copy(text = it) })
+            PacketFilterRow(
+                showStats = showStats,
+                onToggleStats = { showStats = !showStats },
+                filter = filter,
+                onFilter = { filter = it },
+                sources = sources,
+                typeCounts = typeCounts,
+            ) {
+                PauseChip(paused = frozen != null, waiting = waiting) { frozen = if (frozen == null) rows else null }
+                RepeaterFilterChip(repeaters = repeaters, names = names, picked = filter.repeaters) {
+                    filter = filter.copy(repeaters = it)
                 }
-
-            else ->
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PacketListPadding,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(shown, key = { it.key }) { row ->
-                        PacketCard(row = row, names = names, onOpen = { opened = row })
-                    }
-                }
+            }
+            ShownLine(
+                shown = shown.size,
+                total = listed.size,
+                onClear = {
+                    frozen = null
+                    onClear()
+                },
+            )
         }
+    }
+    PacketList(shown, showStats, view, names, now, controls, listed.isEmpty()) { opened = it }
+}
+
+/** The packets that passed the filter, as statistics or in the chosen layout. */
+@Suppress("LongParameterList")
+@Composable
+private fun PacketList(
+    shown: List<JenCorePacketRow>,
+    showStats: Boolean,
+    view: PacketView,
+    names: MeshCoreHashNames,
+    now: Long,
+    controls: @Composable () -> Unit,
+    emptyLog: Boolean,
+    onOpen: (JenCorePacketRow) -> Unit,
+) {
+    when {
+        showStats && shown.isNotEmpty() ->
+            PacketStats(stats = remember(shown, now) { shown.trafficStats(now) }, names = names, controls = controls)
+
+        view == PacketView.TABLE && shown.isNotEmpty() ->
+            PacketTable(rows = shown, names = names, controls = controls, onOpen = onOpen)
+
+        else ->
+            LazyColumn(modifier = Modifier.fillMaxSize()) {
+                item { controls() }
+                if (shown.isEmpty()) {
+                    item {
+                        CenteredNote(
+                            stringResource(
+                                if (emptyLog) Res.string.jencore_no_packets else Res.string.jencore_packets_no_match,
+                            ),
+                        )
+                    }
+                }
+                items(shown, key = { it.key }) { row ->
+                    if (view == PacketView.COMPACT) {
+                        CompactPacketRow(row = row, names = names, onOpen = { onOpen(row) })
+                    } else {
+                        Box(Modifier.padding(PacketListPadding)) {
+                            PacketCard(row = row, names = names, onOpen = { onOpen(row) })
+                        }
+                    }
+                }
+            }
     }
 }
 
@@ -200,13 +237,12 @@ private fun ProtocolRow(
     onView: (PacketView) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            PacketProtocol.entries.forEachIndexed { index, entry ->
-                SegmentedButton(
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            PacketProtocol.entries.forEach { entry ->
+                FilterChip(
                     selected = entry == protocol,
                     onClick = { onProtocol(entry) },
-                    shape = SegmentedButtonDefaults.itemShape(index, PacketProtocol.entries.size),
-                    label = { Text(protocolLabel(entry), maxLines = 1) },
+                    label = { Text(protocolLabel(entry)) },
                 )
             }
         }
@@ -227,7 +263,7 @@ private fun ProtocolRow(
 private fun protocolLabel(protocol: PacketProtocol): String = when (protocol) {
     PacketProtocol.ALL -> stringResource(Res.string.packets_all)
     PacketProtocol.MESHTASTIC -> stringResource(Res.string.packets_source_meshtastic)
-    PacketProtocol.MESHCORE -> stringResource(Res.string.jencore_source_meshcore)
+    PacketProtocol.MESHCORE -> stringResource(Res.string.protocol_tab_meshcore)
     PacketProtocol.RNODE -> stringResource(Res.string.jencore_source_rnode)
 }
 
@@ -256,7 +292,9 @@ private fun PacketSearchField(text: String, onText: (String) -> Unit) {
         onValueChange = onText,
         modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
         singleLine = true,
-        placeholder = { Text(stringResource(Res.string.jencore_packet_search)) },
+        placeholder = {
+            Text(stringResource(Res.string.jencore_packet_search), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
         leadingIcon = { Icon(imageVector = MeshtasticIcons.Search, contentDescription = null) },
         trailingIcon = {
             if (text.isNotEmpty()) {
@@ -277,12 +315,14 @@ private fun PacketFilterRow(
     onFilter: (PacketFilter) -> Unit,
     sources: List<PacketSource>,
     typeCounts: List<Pair<String, Int>>,
+    liveControls: @Composable () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        liveControls()
         FilterChip(
             selected = showStats,
             onClick = onToggleStats,

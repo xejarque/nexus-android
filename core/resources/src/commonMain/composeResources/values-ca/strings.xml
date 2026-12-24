@@ -132,8 +132,8 @@
     <string name="mesh_beacon_region_label">Regió</string>
     <string name="mesh_beacon_target_channel_index">Canal</string>
     <!-- MESHTASTIC -->
-    <string name="meshtastic">Jentastic</string>
-    <string name="meshtastic_app_name">Jentastic</string>
+    <string name="meshtastic">MeshtaCore</string>
+    <string name="meshtastic_app_name">MeshtaCore</string>
     <string name="meshtastic_service_notifications">Notificacions de servei</string>
     <!-- MESSAGE -->
     <string name="message">Missatge</string>

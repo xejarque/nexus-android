@@ -1,0 +1,23 @@
+<resources>
+    <!-- The app's name; not translated, so every language shows it. -->
+    <string name="mc_app_name" translatable="false">MeshtaCore</string>
+    <string name="mc_panel_title">My panel</string>
+    <string name="mc_panel_tabs">Visible tabs</string>
+    <string name="mc_panel_app">App</string>
+    <string name="mc_panel_lagoon">Lagoon</string>
+    <string name="mc_panel_sunset">Sunset</string>
+    <string name="mc_panel_traffic">Traffic · last 15 min</string>
+    <string name="mc_panel_show">Show traffic</string>
+    <string name="mc_panel_contacts">Saved contacts</string>
+    <string name="mc_panel_packets">Recent packets</string>
+    <string name="mc_panel_edit">Customize</string>
+    <string name="mc_style_aurora">Aurora</string>
+    <string name="mc_style_kiekr">Kiekr</string>
+    <string name="mc_style_kiekr_minimal">Kiekr Minimal</string>
+    <string name="mc_style_ember">Ember</string>
+    <string name="mc_style_orchid">Orchid</string>
+    <string name="mc_style_glacier">Glacier</string>
+    <string name="mc_style_minimal">Minimal</string>
+    <string name="mc_style_title">MeshtaCore themes</string>
+    <string name="mc_style_modes">Standard modes</string>
+</resources>

@@ -83,9 +83,31 @@ class MeshCoreAdminStoreImpl(dataDir: File = File(desktopDataDir())) : MeshCoreA
 
     override fun trust(publicKeyHex: String) = write(identity(), trustedKeys() + publicKeyHex)
 
+    private val observerFile: File
+        get() = File(dir, OBSERVER_FILE)
+
+    @Suppress("ReturnCount")
+    override fun observerSettings(): String? {
+        val key = masterKey ?: return null
+        if (!observerFile.exists()) return null
+        return try {
+            cipher.decrypt(key, observerFile.readBytes()).decodeToString()
+        } catch (e: Exception) {
+            Logger.e { "MeshCore admin: failed to read observer settings (${e::class.simpleName})" }
+            null
+        }
+    }
+
+    override fun saveObserverSettings(text: String) {
+        val key = masterKey ?: error("MeshCore admin: keystore unavailable")
+        ensureOwnerOnlyFile(observerFile)
+        observerFile.writeBytes(cipher.encrypt(key, text.encodeToByteArray()))
+    }
+
     private companion object {
         const val DIR = "meshcore"
         const val FILE = "admin.enc"
+        const val OBSERVER_FILE = "observer.enc"
         const val KEY_ALIAS = "meshcore_admin_master"
 
         // Same desktop at-rest threat model as the lockdown store.

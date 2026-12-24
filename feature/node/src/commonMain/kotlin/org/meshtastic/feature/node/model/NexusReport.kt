@@ -52,13 +52,18 @@ internal fun String.withoutStatusMark(): String {
     return if (mark.length < length && mark.none(Char::isLetterOrDigit)) substring(mark.length).trimStart() else this
 }
 
-/** Which firmware wrote a reply, told apart by the tag it puts in front: Nexus writes `JT`, OxiMesh writes `OM`. */
+/**
+ * Which firmware wrote a reply, told apart by the tag it puts in front: Nexus writes `JT`, OxiMesh `OM` and Meshtacore
+ * `MESHTACORE`.
+ */
 enum class NexusFirmware {
     NEXUS,
     OXIMESH,
+    MESHTACORE,
 }
 
 private const val OXIMESH_TAG = "OM"
+private const val MESHTACORE_TAG = "MESHTACORE"
 private const val NEXUS_TAG = "JT"
 
 /** True when [text] starts with [tag] followed by a space, a colon or nothing. */
@@ -71,23 +76,25 @@ internal fun nexusFirmwareOf(line: String): NexusFirmware? {
     return when {
         startsWithTag(rest, NEXUS_TAG) -> NexusFirmware.NEXUS
         startsWithTag(rest, OXIMESH_TAG) -> NexusFirmware.OXIMESH
+        startsWithTag(rest, MESHTACORE_TAG) -> NexusFirmware.MESHTACORE
         else -> null
     }
 }
 
 /**
- * [text] with OxiMesh's `OM` tag read as Nexus's `JT`, line by line, so one set of parsers reads both firmwares. Only
- * the tag at the start of a line changes (after the status mark, and the second tag of a title such as `OM OM
- * Ignores:`); everything else stays as it is. For parsing only: what is shown keeps the text as it arrived.
+ * [text] with OxiMesh's `OM` or Meshtacore's tag read as Nexus's `JT`, line by line, so one set of parsers reads both
+ * firmwares. Only the tag at the start of a line changes (after the status mark, and the second tag of a title such as
+ * `OM OM Ignores:`); everything else stays as it is. For parsing only: what is shown keeps the text as it arrived.
  */
 internal fun String.withNexusTag(): String = lines().joinToString("\n") { line ->
     val trimmed = line.trimStart()
     val rest = trimmed.withoutStatusMark()
-    if (!startsWithTag(rest, OXIMESH_TAG)) return@joinToString line
+    val tag =
+        listOf(OXIMESH_TAG, MESHTACORE_TAG).firstOrNull { startsWithTag(rest, it) } ?: return@joinToString line
     val mark = trimmed.substring(0, trimmed.length - rest.length)
-    var tail = rest.substring(OXIMESH_TAG.length)
-    if (startsWithTag(tail.removePrefix(" "), OXIMESH_TAG) && tail.startsWith(" ")) {
-        tail = " " + NEXUS_TAG + tail.substring(1 + OXIMESH_TAG.length)
+    var tail = rest.substring(tag.length)
+    if (startsWithTag(tail.removePrefix(" "), tag) && tail.startsWith(" ")) {
+        tail = " " + NEXUS_TAG + tail.substring(1 + tag.length)
     }
     line.substring(0, line.length - trimmed.length) + mark + NEXUS_TAG + tail
 }

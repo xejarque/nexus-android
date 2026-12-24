@@ -58,6 +58,7 @@ import org.meshtastic.core.model.MeshLog
 import org.meshtastic.core.model.Node
 import org.meshtastic.core.model.NodeAddress
 import org.meshtastic.core.model.getTracerouteResponse
+import org.meshtastic.core.model.isMeshCorePacket
 import org.meshtastic.core.model.parseRawTunnelChunk
 import org.meshtastic.core.model.util.decodeOrNull
 import org.meshtastic.core.model.util.toReadableString
@@ -208,23 +209,10 @@ class LogFilterManager {
         filterMode: FilterMode,
     ): List<DebugViewModel.UiMeshLog> {
         if (filterTexts.isEmpty()) return logs
-        return logs.filter { logItem ->
+        return logs.filter { log ->
             when (filterMode) {
-                FilterMode.OR ->
-                    filterTexts.any { filter ->
-                        logItem.logMessage.contains(filter, ignoreCase = true) ||
-                            logItem.messageType.contains(filter, ignoreCase = true) ||
-                            logItem.formattedReceivedDate.contains(filter, ignoreCase = true) ||
-                            (logItem.decodedPayload?.contains(filter, ignoreCase = true) == true)
-                    }
-
-                FilterMode.AND ->
-                    filterTexts.all { filter ->
-                        logItem.logMessage.contains(filter, ignoreCase = true) ||
-                            logItem.messageType.contains(filter, ignoreCase = true) ||
-                            logItem.formattedReceivedDate.contains(filter, ignoreCase = true) ||
-                            (logItem.decodedPayload?.contains(filter, ignoreCase = true) == true)
-                    }
+                FilterMode.OR -> filterTexts.any { log.matchesFilter(it) }
+                FilterMode.AND -> filterTexts.all { log.matchesFilter(it) }
             }
         }
     }
@@ -344,10 +332,12 @@ class DebugViewModel(
         // (see push_fake_nodedb), re-materializing `nodeDBbyNum.values.toList()` inside the
         // per-row loop was an O(rows * nodes) hotspot that compounded the flood-induced
         // re-decode thrash described above.
-        val nodeList = nodeRepository.nodeDBbyNum.value.values.toList()
+        val nodes = nodeRepository.nodeDBbyNum.value
+        val nodeList = nodes.values.toList()
         val myNodeNum = nodeRepository.myNodeInfo.value?.myNodeNum
         return databaseLogs
             .map {
+                val meshCore = it.isMeshCorePacket(nodes)
                 val annotated = annotateMeshLogMessage(it, nodeList, myNodeNum)
                 val jenCore =
                     it.jenCoreFlags?.let { flags ->
@@ -362,11 +352,11 @@ class DebugViewModel(
                     }
                 UiMeshLog(
                     uuid = it.uuid,
-                    messageType = it.message_type,
+                    messageType = if (meshCore) "$MESHCORE_FILTER · ${it.message_type}" else it.message_type,
                     formattedReceivedDate = DateFormatter.formatDateTime(it.received_date),
                     logMessage = if (jenCore == null) annotated else "$annotated\n$jenCore",
                     decodedPayload = decodePayloadFromMeshLog(it),
-                    packetId = it.meshtasticPacketId(),
+                    packetId = if (meshCore) null else it.meshtasticPacketId(),
                 )
             }
             .toImmutableList()
@@ -494,6 +484,7 @@ class DebugViewModel(
             add("decoded")
             // today (locale-dependent short date format)
             add(DateFormatter.formatShortDate(nowInstant.toEpochMilliseconds()))
+            add(MESHCORE_FILTER)
             // Each app name
             addAll(PortNum.entries.map { it.name })
         }
@@ -618,4 +609,14 @@ internal fun MeshLog.meshtasticPacketId(): Int? {
     val packet = meshPacket ?: return null
     val isJenCore = jenCoreFlags != null || parseRawTunnelChunk(packet.encrypted) != null
     return packet.id.takeUnless { isJenCore }
+}
+
+internal const val MESHCORE_FILTER = "MeshCore"
+
+internal fun DebugViewModel.UiMeshLog.matchesFilter(filter: String): Boolean {
+    if (filter == MESHCORE_FILTER) return messageType.startsWith("$MESHCORE_FILTER · ")
+    return logMessage.contains(filter, ignoreCase = true) ||
+        messageType.contains(filter, ignoreCase = true) ||
+        formattedReceivedDate.contains(filter, ignoreCase = true) ||
+        decodedPayload?.contains(filter, ignoreCase = true) == true
 }

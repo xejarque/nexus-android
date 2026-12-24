@@ -249,9 +249,9 @@
     <string name="mesh_beacon_target_channel_index">Kanál</string>
     <string name="mesh_beacon_target_default">Predvolené</string>
     <!-- MESHTASTIC -->
-    <string name="meshtastic">Jentastic</string>
+    <string name="meshtastic">MeshtaCore</string>
     <string name="meshtastic_alerts_notifications">Notifikácie upozornení</string>
-    <string name="meshtastic_app_name">Jentastic</string>
+    <string name="meshtastic_app_name">MeshtaCore</string>
     <string name="meshtastic_low_battery_notifications">Upozornenia o slabej batérii</string>
     <string name="meshtastic_low_battery_temporary_remote_notifications">Upozornenia o slabej batérii (obľúbene uzle)</string>
     <string name="meshtastic_new_nodes_notifications">Notifikácie nových uzlov</string>

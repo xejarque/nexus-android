@@ -28,6 +28,7 @@ import org.meshtastic.core.common.util.safeCatching
 import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.DeviceVersion
 import org.meshtastic.core.model.Node
+import org.meshtastic.core.model.meshCoreChannelSlots
 import org.meshtastic.core.repository.CommandSender
 import org.meshtastic.core.repository.HandshakeConstants
 import org.meshtastic.core.repository.MeshConfigFlowManager
@@ -47,6 +48,8 @@ import org.meshtastic.proto.HardwareModel
 import org.meshtastic.proto.NodeInfo
 import org.meshtastic.core.model.MyNodeInfo as SharedMyNodeInfo
 import org.meshtastic.proto.MyNodeInfo as ProtoMyNodeInfo
+
+private const val DEFAULT_CHANNEL_SLOTS = 8
 
 @Suppress("LongParameterList", "TooManyFunctions")
 @Single
@@ -531,7 +534,7 @@ class MeshConfigFlowManagerImpl(
                 currentPacketId = commandSender.getCurrentPacketId() and 0xffffffffL,
                 messageTimeoutMsec = 300000,
                 minAppVersion = min_app_version,
-                maxChannels = 8,
+                maxChannels = metadata?.firmware_version.meshCoreChannelSlots() ?: DEFAULT_CHANNEL_SLOTS,
                 hasWifi = metadata?.hasWifi == true,
                 channelUtilization = 0f,
                 airUtilTx = 0f,

@@ -25,11 +25,13 @@ import org.meshtastic.core.model.MeshCoreGroupText
 import org.meshtastic.core.model.MeshCoreHashNames
 import org.meshtastic.core.model.MeshCoreRegion
 import org.meshtastic.core.model.MeshLog
+import org.meshtastic.core.model.Node
 import org.meshtastic.core.model.RawTunnelKind
 import org.meshtastic.core.model.RawTunnelPacket
 import org.meshtastic.core.model.ReticulumPacket
 import org.meshtastic.core.model.decodeMeshCoreGroupText
 import org.meshtastic.core.model.detectRegion
+import org.meshtastic.core.model.isMeshCorePacket
 import org.meshtastic.core.model.jenCoreMetadata
 import org.meshtastic.core.model.meshCorePayloadName
 import org.meshtastic.core.model.parseReticulumPacket
@@ -160,15 +162,16 @@ fun MeshLog.toPacketRow(): JenCorePacketRow {
     )
 }
 
-/** An ordinary Meshtastic packet from the packet log; null for log rows that hold no packet. */
-fun MeshLog.toMeshtasticRow(): JenCorePacketRow? {
+/** Packet envelopes include messages translated by the native MeshCore companion. */
+fun MeshLog.toMeshtasticRow(nodes: Map<Int, Node> = emptyMap()): JenCorePacketRow? {
+    val converted = isMeshCorePacket(nodes)
     val packet = meshPacket ?: return null
     val decoded = packet.decoded
     val body = decoded?.payload ?: packet.encrypted ?: ByteString.EMPTY
     return JenCorePacketRow(
-        key = "mt:$uuid",
+        key = if (converted) "companion:$uuid" else "mt:$uuid",
         time = received_date,
-        source = PacketSource.MESHTASTIC,
+        source = if (converted) PacketSource.CONVERTED else PacketSource.MESHTASTIC,
         typeName = decoded?.portnum?.name ?: ENCRYPTED,
         convertedText = decoded?.takeIf { it.portnum == PortNum.TEXT_MESSAGE_APP }?.payload?.utf8(),
         hops = (packet.hop_start - packet.hop_limit).takeIf { packet.hop_start > 0 && it >= 0 },
@@ -241,7 +244,18 @@ data class PacketFilter(
     val minRssi: Int? = null,
     /** Only rows from the last this many milliseconds. */
     val windowMillis: Long? = null,
+    /** Path hashes in hex; rows that passed none of them are dropped while any is picked. */
+    val repeaters: Set<String> = emptySet(),
 ) {
+    /** Keeps the search but drops the picks that belong to the old protocol. */
+    fun switchedTo(protocol: PacketProtocol): PacketFilter = copy(
+        protocol = protocol,
+        types = emptySet(),
+        typeNames = emptySet(),
+        sources = emptySet(),
+        repeaters = emptySet(),
+    )
+
     val isActive: Boolean
         get() =
             text.isNotBlank() ||
@@ -251,7 +265,8 @@ data class PacketFilter(
                 protocol != PacketProtocol.ALL ||
                 typeNames.isNotEmpty() ||
                 minRssi != null ||
-                windowMillis != null
+                windowMillis != null ||
+                repeaters.isNotEmpty()
 }
 
 private fun JenCorePacketRow.searchText(names: MeshCoreHashNames): Sequence<String?> {
@@ -280,6 +295,7 @@ private fun JenCorePacketRow.matches(filter: PacketFilter, names: MeshCoreHashNa
         (!filter.decodedOnly || isDecoded) &&
         (minRssi == null || (rssi ?: Int.MIN_VALUE) >= minRssi) &&
         (window == null || now - time <= window) &&
+        (filter.repeaters.isEmpty() || path.any { it in filter.repeaters }) &&
         (needle.isEmpty() || searchText(names).any { it?.contains(needle, ignoreCase = true) == true })
 }
 
@@ -298,6 +314,22 @@ fun List<JenCorePacketRow>.typeLabelCounts(): List<Pair<String, Int>> = mapNotNu
     .eachCount()
     .toList()
     .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+
+/** The repeaters flood packets passed, with how many packets each carried, busiest first. */
+fun List<JenCorePacketRow>.repeaterCounts(): List<Pair<String, Int>> = filter {
+    it.isFlood
+}
+    .flatMap { it.path.distinct() }
+    .groupingBy { it }
+    .eachCount()
+    .toList()
+    .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+
+/** How many of [this] arrived after [frozen] was taken, for the paused list. */
+fun List<JenCorePacketRow>.countNewSince(frozen: List<JenCorePacketRow>): Int {
+    val seen = frozen.mapTo(HashSet()) { it.key }
+    return count { it.key !in seen }
+}
 
 /** A Meshtastic node number as `!1a2b3c4d`; broadcast reads `^all`. */
 fun nodeHex(num: Int): String =

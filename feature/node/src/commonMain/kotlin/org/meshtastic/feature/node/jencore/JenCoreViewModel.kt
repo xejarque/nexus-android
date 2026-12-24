@@ -96,13 +96,13 @@ class JenCoreViewModel(
             rawRepository.observePackets(),
             radioConfigRepository.channelSetFlow.map(::meshCoreChannelsOf),
             uiPrefs.meshCoreRegions.map(::meshCoreRegionsWith),
-            meshLogRepository.getAllLogs(MESHTASTIC_ROWS),
-        ) { converted, raw, channels, regions, logs ->
-            val meshtastic =
+            combine(meshLogRepository.getAllLogs(MESHTASTIC_ROWS), nodeRepository.nodeDBbyNum) { logs, nodes ->
                 logs
                     .filter { it.message_type == PACKET_LOG && it.jenCoreFlags == null }
-                    .mapNotNull { it.toMeshtasticRow() }
-            (converted.map { it.toPacketRow() } + raw.map { it.toPacketRow(channels, regions) } + meshtastic)
+                    .mapNotNull { it.toMeshtasticRow(nodes) }
+            },
+        ) { converted, raw, channels, regions, packets ->
+            (converted.map { it.toPacketRow() } + raw.map { it.toPacketRow(channels, regions) } + packets)
                 .sortedByDescending {
                     it.time
                 }

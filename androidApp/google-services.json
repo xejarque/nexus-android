@@ -10,7 +10,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:xxx:android:1111",
         "android_client_info": {
-          "package_name": "com.derpyspike.jentastic"
+          "package_name": "io.github.xejarque.meshtacore"
         }
       },
       "oauth_client": [
@@ -18,14 +18,14 @@
           "client_id": "111-xxx.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
-            "package_name": "com.derpyspike.jentastic"
+            "package_name": "io.github.xejarque.meshtacore"
           }
         },
         {
           "client_id": "111-xxx.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
-            "package_name": "com.derpyspike.jentastic"
+            "package_name": "io.github.xejarque.meshtacore"
           }
         },
         {
@@ -53,7 +53,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:xxx:android:1111",
         "android_client_info": {
-          "package_name": "com.derpyspike.jentastic.google.debug"
+          "package_name": "io.github.xejarque.meshtacore.google.debug"
         }
       },
       "api_key": [

@@ -27,9 +27,10 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.Message
 import org.meshtastic.core.resources.Res
+import org.meshtastic.core.resources.message_routes_heard_back
 import org.meshtastic.core.resources.message_routes_traceroute_requested
+import org.meshtastic.core.resources.message_routes_your_radio
 import org.meshtastic.core.resources.unknown
-import org.meshtastic.core.resources.you
 import org.meshtastic.core.ui.util.LocalMeshProfile
 import org.meshtastic.core.ui.util.rememberShowToastResource
 
@@ -62,12 +63,14 @@ internal fun PagedMessageRoutesDialog(
                 RelayLocator.meshtastic(state.nodes, ourNode?.num)
             }
         }
-    val you = stringResource(Res.string.you)
+    val yourRadio = stringResource(Res.string.message_routes_your_radio)
+    val heardBack = stringResource(Res.string.message_routes_heard_back)
     val unknownSender = stringResource(Res.string.unknown)
     val names =
         RouteNames(
-            origin = if (message.fromLocal) you else senderName(message).ifBlank { unknownSender },
-            destination = you,
+            origin = if (message.fromLocal) yourRadio else senderName(message).ifBlank { unknownSender },
+            destination = if (message.fromLocal) heardBack else yourRadio,
+            isEcho = message.fromLocal,
             relay = { hex ->
                 if (isMeshCore) {
                     state.meshCoreNames.label(hex)

@@ -46,6 +46,7 @@ import org.meshtastic.core.common.util.nowMillis
 import org.meshtastic.core.model.DataPacket
 import org.meshtastic.core.model.MessageStatus
 import org.meshtastic.core.model.NodeAddress
+import org.meshtastic.core.model.PhoneChannelNumbers
 import org.meshtastic.core.model.Position
 import org.meshtastic.core.model.TelemetryType
 import org.meshtastic.core.model.util.TimeConstants
@@ -59,6 +60,7 @@ import org.meshtastic.core.repository.NeighborInfoHandler
 import org.meshtastic.core.repository.NodeManager
 import org.meshtastic.core.repository.PacketHandler
 import org.meshtastic.core.repository.PacketQueueRejectedException
+import org.meshtastic.core.repository.PhoneChannelRepository
 import org.meshtastic.core.repository.RadioConfigRepository
 import org.meshtastic.core.repository.SessionManager
 import org.meshtastic.core.repository.TracerouteHandler
@@ -98,6 +100,7 @@ class CommandSenderImpl(
     private val sessionManager: SessionManager,
     private val adminRequestRegistry: AdminRequestRegistry,
     private val connectionStateProvider: ConnectionStateProvider,
+    private val phoneChannels: Lazy<PhoneChannelRepository>,
     private val scope: ServiceScope,
 ) : CommandSender {
     private val currentPacketId = atomic(Random(nowMillis).nextLong().absoluteValue)
@@ -157,6 +160,10 @@ class CommandSenderImpl(
 
     override suspend fun sendData(p: DataPacket) {
         if (p.id == 0) p.id = generatePacketId()
+        if (PhoneChannelNumbers.isPhoneChannel(p.channel)) {
+            phoneChannels.value.send(p)
+            return
+        }
         val bytes = p.bytes ?: ByteString.EMPTY
         require(p.dataType != 0) { "Port numbers must be non-zero!" }
 

@@ -79,7 +79,7 @@ import kotlin.math.roundToInt
 private const val PERCENT = 100
 
 @Composable
-internal fun PacketStats(stats: JenCoreTrafficStats, names: MeshCoreHashNames) {
+internal fun PacketStats(stats: JenCoreTrafficStats, names: MeshCoreHashNames, controls: @Composable () -> Unit) {
     val breakdowns =
         listOf(
             stringResource(Res.string.jencore_stats_by_type) to
@@ -101,6 +101,7 @@ internal fun PacketStats(stats: JenCoreTrafficStats, names: MeshCoreHashNames) {
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        item { controls() }
         item { SummaryCard(stats) }
         item { ActivityCard(stats.activity) }
         breakdowns.forEach { (title, bars) ->

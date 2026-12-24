@@ -48,6 +48,8 @@ import org.meshtastic.feature.node.nexus.NexusNodeListsScreen
 import org.meshtastic.feature.node.nexus.NexusReportScreen
 import org.meshtastic.feature.node.nexus.NexusScheduledScreen
 import org.meshtastic.feature.node.nexus.NexusViewModel
+import org.meshtastic.feature.node.radiocommand.RadioCommandsScreen
+import org.meshtastic.feature.node.radiocommand.RadioCommandsViewModel
 import org.meshtastic.feature.node.wardrive.WardriveScreen
 import org.meshtastic.feature.node.wardrive.WardriveSessionScreen
 import org.meshtastic.feature.node.wardrive.WardriveSessionViewModel
@@ -92,6 +94,10 @@ fun EntryProviderScope<NavKey>.jenCoreGraph(backStack: NavBackStack<NavKey>) {
     entry<JenCoreRoute.NexusConfig> { args ->
         val viewModel: NexusConfigViewModel = koinViewModel { parametersOf(args.nodeNum, args.page) }
         NexusConfigScreen(viewModel = viewModel, onNavigateUp = dropUnlessResumed { backStack.removeLastOrNull() })
+    }
+    entry<JenCoreRoute.RadioCommands> {
+        val viewModel: RadioCommandsViewModel = koinViewModel()
+        RadioCommandsScreen(viewModel = viewModel, onNavigateUp = dropUnlessResumed { backStack.removeLastOrNull() })
     }
     entry<JenCoreRoute.Wardrive> {
         val viewModel: WardriveViewModel = koinViewModel()

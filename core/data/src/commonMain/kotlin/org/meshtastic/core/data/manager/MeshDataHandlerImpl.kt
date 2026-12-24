@@ -48,10 +48,12 @@ import org.meshtastic.core.model.Channel
 import org.meshtastic.core.model.ContactKey
 import org.meshtastic.core.model.DataPacket
 import org.meshtastic.core.model.MeshBeaconOffer
+import org.meshtastic.core.model.MeshCoreSos
 import org.meshtastic.core.model.MessageStatus
 import org.meshtastic.core.model.Node
 import org.meshtastic.core.model.NodeAddress
 import org.meshtastic.core.model.PacketDiagnostics
+import org.meshtastic.core.model.PhoneChannelNumbers
 import org.meshtastic.core.model.Reaction
 import org.meshtastic.core.model.conversationProfile
 import org.meshtastic.core.model.destination
@@ -74,6 +76,8 @@ import org.meshtastic.core.repository.AdminPacketHandler
 import org.meshtastic.core.repository.DataPair
 import org.meshtastic.core.repository.DiscoveryPacketCollectorRegistry
 import org.meshtastic.core.repository.MeshBeaconRepository
+import org.meshtastic.core.repository.MeshCoreTapbacks
+import org.meshtastic.core.repository.MeshCoreToolsPrefs
 import org.meshtastic.core.repository.MeshDataHandler
 import org.meshtastic.core.repository.MeshNotificationManager
 import org.meshtastic.core.repository.MessageAnnouncement
@@ -82,10 +86,12 @@ import org.meshtastic.core.repository.NeighborInfoHandler
 import org.meshtastic.core.repository.NodeManager
 import org.meshtastic.core.repository.PacketHandler
 import org.meshtastic.core.repository.PacketRepository
+import org.meshtastic.core.repository.PhoneChannelRepository
 import org.meshtastic.core.repository.PlatformAnalytics
 import org.meshtastic.core.repository.RadioConfigRepository
 import org.meshtastic.core.repository.RadioInterfaceService
 import org.meshtastic.core.repository.RadioSessionContext
+import org.meshtastic.core.repository.ReadTapback
 import org.meshtastic.core.repository.RemoteShellHandler
 import org.meshtastic.core.repository.ServiceStateWriter
 import org.meshtastic.core.repository.StoreForwardPacketHandler
@@ -140,7 +146,10 @@ class MeshDataHandlerImpl(
     private val meshBeaconRepository: MeshBeaconRepository,
     private val radioInterfaceService: RadioInterfaceService,
     private val activeConversationTracker: ActiveConversationTracker,
+    private val phoneChannels: Lazy<PhoneChannelRepository>,
     private val scope: ServiceScope,
+    private val meshCoreTapbacks: MeshCoreTapbacks,
+    private val meshCoreToolsPrefs: MeshCoreToolsPrefs,
 ) : MeshDataHandler {
 
     override fun handleReceivedData(
@@ -601,12 +610,56 @@ class MeshDataHandlerImpl(
                 dataPacket.meshProfile = channels.conversationProfile(key, peer, packet = dataPacket)
             }
 
+            val tapback = if (fromLocal || isFiltered) null else meshCoreTapbacks.read(dataPacket, contactKey)
+            if (tapback is ReadTapback.Reaction) {
+                insertReaction(textReaction(dataPacket, tapback, sender ?: 0), myNodeNum)
+                confirmTextStored()
+                return
+            }
+            if (tapback is ReadTapback.Reply) dataPacket.replyId = tapback.targetPacketId
+
             insert(dataPacket, myNodeNum, contactKey, nowMillis, read = fromLocal || isFiltered, filtered = isFiltered)
             confirmTextStored()
             if (!isFiltered) {
-                handlePacketNotification(dataPacket, contactKey, updateNotification)
+                if (!fromLocal && isSosAlarm(dataPacket)) {
+                    soundSos(dataPacket, contactKey)
+                } else {
+                    handlePacketNotification(dataPacket, contactKey, updateNotification)
+                }
             }
         }
+    }
+
+    /** A MeshCore reaction that arrived as a text, stored like any other reaction. */
+    private fun textReaction(dataPacket: DataPacket, tapback: ReadTapback.Reaction, sender: Int): Reaction {
+        val user = (nodeManager.nodeDBbyNodeNum[sender] ?: Node(num = sender)).user
+        return Reaction(
+            replyId = tapback.targetPacketId,
+            user = user.newBuilder().also { wb -> wb.id = user.id.ifEmpty { dataPacket.from.orEmpty() } }.build(),
+            emoji = tapback.emoji,
+            timestamp = nowMillis,
+            snr = dataPacket.snr ?: 0f,
+            rssi = dataPacket.rssi,
+            hopsAway = HOPS_AWAY_UNAVAILABLE,
+            packetId = dataPacket.id,
+            status = MessageStatus.RECEIVED,
+            to = dataPacket.to,
+            channel = dataPacket.channel,
+        )
+    }
+
+    /** Only a recent SOS rings: one that waited in the radio's queue for hours is history, not an alarm. */
+    private fun isSosAlarm(dataPacket: DataPacket): Boolean = meshCoreToolsPrefs.sosEnabled.value &&
+        dataPacket.text?.let(MeshCoreSos::isSos) == true &&
+        nowMillis - dataPacket.time < SOS_ALARM_WINDOW_MS
+
+    private suspend fun soundSos(dataPacket: DataPacket, contactKey: String) {
+        if (packetRepository.value.getContactSettings(contactKey).isMuted) return
+        serviceNotifications.showAlertNotification(
+            contactKey,
+            getSenderName(dataPacket),
+            dataPacket.text.orEmpty(),
+        )
     }
 
     @Suppress("ReturnCount")
@@ -663,7 +716,9 @@ class MeshDataHandlerImpl(
      * The name a channel conversation is titled and read aloud by, as the rest of the app shows it: an unnamed primary
      * is its modem preset ("LongFast"), never an empty title.
      */
+    @Suppress("ReturnCount")
     private suspend fun effectiveChannelName(index: Int): String? {
+        if (PhoneChannelNumbers.isPhoneChannel(index)) return phoneChannels.value.state.value.channel(index)?.name
         val channelSet = radioConfigRepository.channelSetFlow.firstOrNull() ?: return null
         val lora = channelSet.lora_config ?: Channel.default.loraConfig
         return channelSet.settings.getOrNull(index)?.let { Channel(it, lora).name }
@@ -800,5 +855,6 @@ class MeshDataHandlerImpl(
 
     companion object {
         private const val HOPS_AWAY_UNAVAILABLE = -1
+        private const val SOS_ALARM_WINDOW_MS = 10 * 60 * 1000L
     }
 }

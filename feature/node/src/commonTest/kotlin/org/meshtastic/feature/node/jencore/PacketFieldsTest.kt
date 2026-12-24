@@ -24,6 +24,7 @@ import org.meshtastic.core.model.MeshCoreFrameParser
 import org.meshtastic.core.model.MeshCoreHashNames
 import org.meshtastic.core.model.MeshCoreIdentity
 import org.meshtastic.core.model.MeshLog
+import org.meshtastic.core.model.Node
 import org.meshtastic.core.model.RawTunnelKind
 import org.meshtastic.core.model.RawTunnelPacket
 import org.meshtastic.proto.Data
@@ -74,6 +75,15 @@ class PacketFieldsTest {
             .build(),
         rssi = -70,
     )
+
+    @Test
+    fun `a companion envelope follows its MeshCore sender without JenCore flags`() {
+        val contact = Node(num = 0x1a2b3c4d, isJenCore = true)
+        val row = checkNotNull(meshtastic().toMeshtasticRow(mapOf(contact.num to contact)))
+        assertTrue(PacketProtocol.MESHCORE.includes(row.source))
+        assertEquals("hola", row.convertedText)
+        assertEquals(false, PacketProtocol.MESHTASTIC.includes(row.source))
+    }
 
     @Test
     fun `an advert's fields point at the right bytes`() {

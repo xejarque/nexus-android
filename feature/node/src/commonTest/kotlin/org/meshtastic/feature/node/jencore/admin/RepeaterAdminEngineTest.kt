@@ -165,6 +165,18 @@ class RepeaterAdminEngineTest {
         assertEquals(CliRisk.LOCKOUT, cliRisk("erase"))
         assertEquals(CliRisk.LOCKOUT, cliRisk("region home madrid"))
         assertEquals(CliRisk.CHANGE, cliRisk("set txdelay 1"), "only the word tx itself counts")
+        listOf("tempradio 869.6 62.5 8 5 10", "start dfu", "poweroff", "shutdown", "clkreboot").forEach {
+            assertEquals(CliRisk.LOCKOUT, cliRisk(it), it)
+        }
+    }
+
+    @Test
+    fun `keys and passwords are neither kept nor shown`() {
+        assertEquals("password ••••", redactedCli("password hunter2"))
+        assertEquals("set prv.key ••••", redactedCli(" set  prv.key abcd "))
+        assertEquals("get prv.key", redactedCli("get prv.key"))
+        assertEquals(true, asksForSecret("GET PRV.KEY"))
+        assertEquals(false, asksForSecret("get name"))
     }
 
     @Test

@@ -127,7 +127,13 @@ internal fun PacketCard(
 @Composable
 private fun PacketHeader(row: JenCorePacketRow) {
     val (background, content) = typeColors(row.payloadType)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    // A long type name sends the source and time to the next line whole, never squeezed letter by letter.
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         Surface(color = background, contentColor = content, shape = MaterialTheme.shapes.small) {
             Text(
                 text = row.typeLabel ?: "RNODE",
@@ -137,13 +143,7 @@ private fun PacketHeader(row: JenCorePacketRow) {
             )
         }
         Text(
-            text = sourceLabel(row.source),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = DateFormatter.formatDateTime(row.time),
+            text = "${sourceLabel(row.source)} · ${DateFormatter.formatDateTime(row.time)}",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

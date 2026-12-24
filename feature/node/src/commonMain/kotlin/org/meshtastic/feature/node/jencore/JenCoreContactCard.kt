@@ -73,6 +73,7 @@ import org.meshtastic.core.resources.jencore_trace
 import org.meshtastic.core.resources.meshcore_admin_manage
 import org.meshtastic.core.ui.component.CopyIconButton
 import org.meshtastic.core.ui.component.rssiQuality
+import org.meshtastic.feature.node.jencore.tools.ContactToolsButtons
 
 @Composable
 private fun hopsLabel(contact: RawTunnelContact): String = when (contact.hops) {
@@ -249,6 +250,7 @@ private fun ContactDetails(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        ContactToolsButtons(contact = contact, canPing = contact.nodeType == MESHCORE_TYPE_REPEATER)
         // Chat nodes and room servers take DMs; repeaters and room servers accept a remote login and pass a TRACE on.
         val admin = contact.nodeType == MESHCORE_TYPE_REPEATER || contact.nodeType == MESHCORE_TYPE_ROOM
         val chat = contact.nodeType != MESHCORE_TYPE_REPEATER && onMessage != null

@@ -16,17 +16,26 @@
  */
 package org.meshtastic.core.ui.component
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -37,8 +46,22 @@ import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.mesh_profile_mc
 import org.meshtastic.core.resources.mesh_profile_mt
 import org.meshtastic.core.resources.mesh_profile_unread
+import org.meshtastic.core.resources.protocol_tab_meshcore
+import org.meshtastic.core.resources.protocol_tab_meshtastic
+import org.meshtastic.core.ui.icon.Check
+import org.meshtastic.core.ui.icon.MeshtasticIcons
+
+/** Room the floating bubbles need at the end of a list, so its last row can scroll clear of them. */
+val MeshProfileSelectorClearance = 52.dp
+
+/** On the map the bubbles sit above the attribution row, whose credits must stay readable. */
+internal val MeshProfileSelectorMapLift = 40.dp
+
+/** Bottom inset for map cards that share the bubbles' corner of the screen. */
+val MeshProfileSelectorMapClearance = MeshProfileSelectorMapLift + MeshProfileSelectorClearance
 
 private const val MAX_BADGE_COUNT = 99
+private val segmentShape = RoundedCornerShape(percent = 50)
 
 @Composable
 internal fun MeshProfileSelector(
@@ -47,34 +70,43 @@ internal fun MeshProfileSelector(
     onSelect: (MeshProfile) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier.padding(horizontal = 4.dp)) {
+    Row(modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         MeshProfile.entries.forEach { profile ->
-            val abbreviation =
-                stringResource(
-                    if (profile == MeshProfile.MESHTASTIC) Res.string.mesh_profile_mt else Res.string.mesh_profile_mc,
-                )
-            val count = unread[profile] ?: 0
-            val description = stringResource(Res.string.mesh_profile_unread, abbreviation, count)
-            Row(
-                modifier =
-                Modifier.heightIn(min = 48.dp)
-                    .selectable(selected = profile == selected, role = Role.Tab, onClick = { onSelect(profile) })
-                    .semantics { contentDescription = description }
-                    .padding(horizontal = 5.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    abbreviation,
-                    style = MaterialTheme.typography.labelMedium,
-                    color =
-                    if (profile == selected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-                if (count > 0) Badge { Text(if (count > MAX_BADGE_COUNT) "$MAX_BADGE_COUNT+" else count.toString()) }
+            NetworkSegment(profile, selected == profile, unread[profile] ?: 0) { onSelect(profile) }
+        }
+    }
+}
+
+@Composable
+private fun NetworkSegment(profile: MeshProfile, active: Boolean, count: Int, onClick: () -> Unit) {
+    val mt = profile == MeshProfile.MESHTASTIC
+    val name = stringResource(if (mt) Res.string.protocol_tab_meshtastic else Res.string.protocol_tab_meshcore)
+    val label = stringResource(if (mt) Res.string.mesh_profile_mt else Res.string.mesh_profile_mc)
+    val description = stringResource(Res.string.mesh_profile_unread, name, count)
+    val colors = MaterialTheme.colorScheme
+    val ink = if (active) colors.onPrimary else colors.onSurface
+    val background = if (active) colors.primary else colors.surfaceContainerHigh
+    Box(
+        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .selectable(selected = active, role = Role.Tab, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier.shadow(4.dp, segmentShape)
+                .background(background, segmentShape)
+                .border(1.dp, if (active) colors.primary else colors.outlineVariant, segmentShape)
+                .heightIn(min = 32.dp)
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (active) Icon(MeshtasticIcons.Check, null, Modifier.size(14.dp), tint = ink)
+            Text(label, color = ink, style = MaterialTheme.typography.labelLarge)
+            if (count > 0) {
+                Badge(containerColor = ink, contentColor = background) {
+                    Text(if (count > MAX_BADGE_COUNT) "$MAX_BADGE_COUNT+" else count.toString())
+                }
             }
         }
     }

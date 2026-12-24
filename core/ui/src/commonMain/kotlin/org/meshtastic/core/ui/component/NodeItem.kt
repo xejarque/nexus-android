@@ -39,10 +39,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -58,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -66,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
@@ -305,12 +304,14 @@ private fun NodeBatteryPositionRow(
     system: MeasurementSystem,
     contentColor: Color,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if ((thatNode.batteryLevel ?: 0) > 0) {
+    val hasBattery = (thatNode.batteryLevel ?: 0) > 0
+    // An unset altitude is no reading, not sea level.
+    val altitude = thatNode.validPosition?.altitude
+    // Emitting nothing keeps the card from leaving a blank line.
+    if (!hasBattery && distance == null && bearingDegrees == null && altitude == null) return
+
+    NodeMetricFlow {
+        if (hasBattery) {
             MaterialBatteryInfo(
                 level = thatNode.batteryLevel ?: 0,
                 voltage = thatNode.voltage ?: 0f,
@@ -320,7 +321,7 @@ private fun NodeBatteryPositionRow(
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (distance != null) {
-                DistanceInfo(distance = distance, contentColor = contentColor)
+                DistanceInfo(distance = distance, contentColor = contentColor, showLabel = false)
             }
             if (bearingDegrees != null) {
                 Icon(
@@ -330,14 +331,14 @@ private fun NodeBatteryPositionRow(
                     tint = contentColor,
                 )
             }
-            // An unset altitude is no reading, not sea level.
-            thatNode.validPosition?.altitude?.let { altitude ->
+            if (altitude != null) {
                 ElevationInfo(
                     modifier = Modifier.testTag(NODE_ITEM_ELEVATION_TAG),
                     altitude = altitude,
                     system = system,
                     suffix = stringResource(Res.string.elevation_suffix),
                     contentColor = contentColor,
+                    showLabel = false,
                 )
             }
         }
@@ -377,12 +378,8 @@ private fun NodeSignalRow(thatNode: Node, isThisNode: Boolean, contentColor: Col
                 val rssi = thatNode.rssiOrNull
                 if (!thatNode.viaMqtt && (snr != null || rssi != null)) {
                     signalChip = {
-                        // Full-width row: SNR left, RSSI center, quality right.
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
+                        // Keep each reading together when a localized quality label needs more space.
+                        NodeMetricFlow {
                             Snr(snr)
                             Rssi(rssi)
                             if (snr != null) {
@@ -457,7 +454,6 @@ private fun NodeSignalRow(thatNode: Node, isThisNode: Boolean, contentColor: Col
                             icon = MeshtasticIcons.Chart,
                             contentDescription =
                             stringResource(Res.string.node_packet_count, thatNode.packetCount.toInt()),
-                            label = stringResource(Res.string.node_packet_count, thatNode.packetCount.toInt()),
                             text = "${thatNode.packetCount} · ${stringResource(Res.string.node_packet_today, today)}",
                             contentColor = contentColor,
                         )
@@ -566,29 +562,10 @@ private fun gatherSensors(node: Node, tempInFahrenheit: Boolean, contentColor: C
     return items
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MetricsGrid(items: List<@Composable () -> Unit>) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        maxItemsInEachRow = GRID_COLUMNS,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        val remainder = items.size % GRID_COLUMNS
-        items.forEachIndexed { index, item ->
-            val columnIndex = index % GRID_COLUMNS
-            val alignment =
-                when (columnIndex) {
-                    GRID_COLUMNS - 1 -> Alignment.CenterEnd
-                    0 -> Alignment.CenterStart
-                    else -> Alignment.Center
-                }
-            Box(Modifier.weight(1f), contentAlignment = alignment) { item() }
-        }
-        if (remainder != 0) {
-            repeat(GRID_COLUMNS - remainder) { Spacer(Modifier.weight(1f)) }
-        }
+    NodeMetricFlow(columns = GRID_COLUMNS) {
+        items.forEach { item -> Box { item() } }
     }
 }
 
@@ -645,8 +622,19 @@ fun NodeSecurityIcons(
     iconSize: Dp = 20.dp,
     isThisNode: Boolean = false,
 ) {
-    // iconSize sizes the glyph, not the button: sizing the IconButton would shrink the touch target below 44dp.
-    NodeSecurityIcon(node = thatNode, modifier = modifier, iconSize = iconSize, isOwnNode = isThisNode)
+    // iconSize sizes the glyph, not the button: sizing the IconButton would shrink the touch target below 44dp. The row
+    // only makes room for the glyph; the rest of the touch target lies over the gaps around it.
+    NodeSecurityIcon(
+        node = thatNode,
+        modifier =
+        modifier.layout { measurable, _ ->
+            val button = measurable.measure(Constraints())
+            val width = (iconSize + 4.dp).roundToPx()
+            layout(width, button.height) { button.place((width - button.width) / 2, 0) }
+        },
+        iconSize = iconSize,
+        isOwnNode = isThisNode,
+    )
 }
 
 @Composable
@@ -666,61 +654,52 @@ private fun NodeItemHeader(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         NodeChip(node = thatNode)
         NodeSecurityIcons(thatNode, isThisNode = isThisNode)
 
+        // The name has its line to itself; every badge sits on the one below, so a long name is not cut to fit them.
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = longName,
-                    style = MaterialTheme.typography.titleMediumEmphasized.copy(fontStyle = style),
-                    textDecoration = TextDecoration.LineThrough.takeIf { isIgnored },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+            Text(
+                text = longName,
+                style = MaterialTheme.typography.titleMediumEmphasized.copy(fontStyle = style),
+                textDecoration = TextDecoration.LineThrough.takeIf { isIgnored },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(Modifier.weight(1f)) {
+                    StatusAwareLastHeard(
+                        lastHeard = thatNode.lastHeard,
+                        online = !isThisNode && thatNode.isOnline,
+                        contentColor = contentColor,
+                        heardOnCurrentLora = isThisNode || !thatNode.isUnheardOnCurrentLora,
+                    )
+                }
                 TransportIcon(
                     transport = thatNode.lastTransport,
                     viaMqtt = thatNode.viaMqtt,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(20.dp),
                 )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                StatusAwareLastHeard(
-                    lastHeard = thatNode.lastHeard,
-                    online = !isThisNode && thatNode.isOnline,
+                NodeStatusIcons(
+                    isThisNode = isThisNode,
+                    isFavorite = isFavorite,
+                    isMuted = isMuted,
+                    isUnmessageable = isUnmessageable,
+                    connectionState = connectionState,
+                    deviceType = deviceType,
                     contentColor = contentColor,
-                    heardOnCurrentLora = isThisNode || !thatNode.isUnheardOnCurrentLora,
+                    isUnknownUser = thatNode.isUnknownUser,
                 )
             }
         }
-
-        NodeStatusIcons(
-            isThisNode = isThisNode,
-            isFavorite = isFavorite,
-            isMuted = isMuted,
-            isUnmessageable = isUnmessageable,
-            connectionState = connectionState,
-            deviceType = deviceType,
-            contentColor = contentColor,
-            isUnknownUser = thatNode.isUnknownUser,
-        )
     }
 }
 
 @Composable
 private fun NodeItemFooter(thatNode: Node, contentColor: Color, deviceImageUrl: String?) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    NodeMetricFlow {
         HardwareInfo(
             hwModel = thatNode.user.hw_model.name,
             deviceImageUrl = deviceImageUrl,

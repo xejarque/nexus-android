@@ -61,7 +61,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.meshtastic.core.ui.util.picturesJpegEntry
 import kotlin.coroutines.resume
 
-private const val FILE_TITLE = "Jentastic mesh view"
+private const val FILE_TITLE = "MeshtaCore mesh view"
 private const val OVERLAY_DRAW_TIMEOUT_MS = 1_000L
 
 /**

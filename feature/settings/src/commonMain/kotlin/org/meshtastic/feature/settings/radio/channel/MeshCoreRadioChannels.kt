@@ -21,8 +21,8 @@ import okio.ByteString.Companion.toByteString
 import org.meshtastic.core.model.MESHCORE_KNOWN_CHANNELS
 import org.meshtastic.core.model.MeshCoreChannel
 import org.meshtastic.core.model.util.CHANNEL_REPLACEMENT_SLOT_COUNT
-import org.meshtastic.core.model.util.isChannelPlaceholder
 import org.meshtastic.core.model.util.platformRandomBytes
+import org.meshtastic.core.model.util.withInFreeSlot
 import org.meshtastic.proto.ChannelSettings
 
 private const val WRITTEN_PREFIX = "MC:"
@@ -74,14 +74,14 @@ internal sealed interface MeshCoreChannelAdd {
     data object NoFreeSlot : MeshCoreChannelAdd
 }
 
-/** Puts [channel] after the channels in use; this list is the radio's, one entry per slot. */
-internal fun List<ChannelSettings>.adding(channel: ChannelSettings): MeshCoreChannelAdd {
-    val used = filterIndexed { index, settings -> index == 0 || !settings.isChannelPlaceholder() }
-    return when {
-        used.any { it.meshCoreName != null && it.psk == channel.psk } -> MeshCoreChannelAdd.AlreadyOnRadio
-        used.size >= CHANNEL_REPLACEMENT_SLOT_COUNT -> MeshCoreChannelAdd.NoFreeSlot
-        else -> MeshCoreChannelAdd.Write(used + channel)
-    }
+/** Puts [channel] in the first free slot; this list is the radio's, one entry per slot. */
+internal fun List<ChannelSettings>.adding(
+    channel: ChannelSettings,
+    capacity: Int = CHANNEL_REPLACEMENT_SLOT_COUNT,
+): MeshCoreChannelAdd = if (any { it.meshCoreName != null && it.psk == channel.psk }) {
+    MeshCoreChannelAdd.AlreadyOnRadio
+} else {
+    withInFreeSlot(channel, capacity)?.let(MeshCoreChannelAdd::Write) ?: MeshCoreChannelAdd.NoFreeSlot
 }
 
 /** As many whole characters as fit in [limit] bytes of UTF-8. */

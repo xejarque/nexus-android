@@ -14,9 +14,25 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.feature.widget
 
-import android.app.UiModeManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
@@ -24,7 +40,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -87,6 +102,7 @@ import org.meshtastic.core.ui.icon.Nodes
 import org.meshtastic.core.ui.icon.Search
 import org.meshtastic.core.ui.theme.AppTheme
 import org.meshtastic.core.ui.theme.MODE_DYNAMIC
+import org.meshtastic.core.ui.theme.isDarkTheme
 
 /**
  * Configures one [TelemetryWidget]: the node, and the readings to hide. The launcher opens it when the widget is placed
@@ -118,20 +134,14 @@ class TelemetryConfigActivity :
         WindowCompat.enableEdgeToEdge(window)
         setContent {
             val theme by uiPrefs.theme.collectAsState()
-            // UiPrefs.theme holds AppCompatDelegate night modes, whose values UiModeManager shares.
-            val dark =
-                when (theme) {
-                    UiModeManager.MODE_NIGHT_YES -> true
-                    UiModeManager.MODE_NIGHT_NO -> false
-                    else -> isSystemInDarkTheme()
-                }
+            val dark = isDarkTheme(theme)
             SideEffect {
                 WindowCompat.getInsetsController(window, window.decorView).apply {
                     isAppearanceLightStatusBars = !dark
                     isAppearanceLightNavigationBars = !dark
                 }
             }
-            AppTheme(dynamicColor = theme == MODE_DYNAMIC, darkTheme = dark) {
+            AppTheme(themeMode = theme, dynamicColor = theme == MODE_DYNAMIC, darkTheme = dark) {
                 // One snapshot: a live list re-sorts under the user's finger on a busy mesh.
                 val setup by produceState<TelemetrySetup?>(null) { value = loadSetup(appWidgetId) }
                 setup?.let {

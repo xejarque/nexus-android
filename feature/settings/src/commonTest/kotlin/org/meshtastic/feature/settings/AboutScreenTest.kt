@@ -69,8 +69,8 @@ class AboutScreenTest {
         // Top app bar
         onNodeWithText("About").assertIsDisplayed()
 
-        // What is Jentastic section
-        onNodeWithText("What is Jentastic?").assertIsDisplayed()
+        // What is MeshtaCore section
+        onNodeWithText("What is MeshtaCore?").assertIsDisplayed()
         onNodeWithText(
             "An open source, off-grid, decentralized, mesh network that runs on affordable, low-power radios.",
         )
@@ -80,7 +80,7 @@ class AboutScreenTest {
         onNodeWithText("Apps").assertIsDisplayed()
         onNodeWithText("Need Hardware?").assertIsDisplayed()
         onNodeWithText(
-            "Jentastic requires a compatible Meshtastic® device. Ready-to-use hardware is available from " +
+            "MeshtaCore requires a compatible Meshtastic® device. Ready-to-use hardware is available from " +
                 "Meshtastic's backers and partners. Here are some of the most popular options.",
         )
             .assertIsDisplayed()

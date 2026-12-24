@@ -285,6 +285,7 @@ dependencies {
     implementation(libs.ktor.client.logging)
     implementation(libs.coil)
     implementation(libs.coil.network.ktor3)
+    implementation(libs.coil.gif)
     implementation(libs.coil.svg)
     implementation(libs.androidx.core.splashscreen)
     // Installs the baseline profile produced by :baselineprofile at app startup (API < 31)

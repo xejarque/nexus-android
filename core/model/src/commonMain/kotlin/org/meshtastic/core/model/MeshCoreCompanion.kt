@@ -217,7 +217,7 @@ object MeshCoreCompanionFrames {
         require(text.encodeToByteArray().size <= MESHCORE_MAX_TEXT_BYTES) { "text too long" }
         val plain = le32(timestamp) + byteArrayOf(0) + body
         val aesKey = channel.key.toByteArray().copyOf(CHANNEL_KEY_SIZE)
-        val cipher = requireNotNull(Aes128.encryptEcb(aesKey, plain)) { "nothing to encrypt" }.toByteString()
+        val cipher = requireNotNull(Aes.encryptEcb(aesKey, plain)) { "nothing to encrypt" }.toByteString()
         val mac = cipher.hmacSha256(channel.key.toByteArray().copyOf(2 * CHANNEL_KEY_SIZE).toByteString())
         val payload = Buffer().writeByte(channel.hash).write(mac.substring(0, 2)).write(cipher).readByteString()
         return frame(MeshCoreCompanionPayload.GRP_TXT, route, payload)
@@ -277,17 +277,25 @@ fun readMeshCoreCompanionFrame(
                 MeshCoreCipher.macThenDecrypt(secret, sealed)?.let { peer to it.toByteString() }
             } ?: return null
     return if (info.payloadType == MeshCorePayload.TXT_MSG) {
-        readText(peer, plain, info)
+        readText(me, peer, plain, info)
     } else {
         readPath(peer, plain)
     }
 }
 
-private fun readText(peer: ByteString, plain: ByteString, info: MeshCoreFrameInfo): MeshCoreCompanionMessage? {
+@Suppress("ReturnCount")
+private fun readText(
+    me: MeshCoreIdentity,
+    peer: ByteString,
+    plain: ByteString,
+    info: MeshCoreFrameInfo,
+): MeshCoreCompanionMessage? {
     if (plain.size <= TEXT_AT) return null
-    var end = plain.size
-    while (end > TEXT_AT && plain[end - 1].toInt() == 0) end--
     val flags = plain[4].toInt() and 0xFF
+    // The author's key prefix of a room post may hold zero bytes, so padding is only trimmed after it.
+    val minEnd = if (flags shr 2 == MeshCoreTextType.SIGNED) TEXT_AT + AUTHOR_PREFIX_SIZE else TEXT_AT
+    var end = plain.size
+    while (end > minEnd && plain[end - 1].toInt() == 0) end--
     val unpadded = plain.substring(0, end).toByteArray()
     val flooded = info.routeType == 0 || info.routeType == ROUTE_FLOOD
     val pathLength = ((info.pathHashSize - 1) shl PATH_SIZE_SHIFT) or info.pathHashes.size
@@ -300,7 +308,8 @@ private fun readText(peer: ByteString, plain: ByteString, info: MeshCoreFrameInf
         textType = flags shr 2,
         text = plain.substring(textAt, end).utf8(),
         authorPrefix = if (signed) plain.substring(TEXT_AT, TEXT_AT + AUTHOR_PREFIX_SIZE) else null,
-        ack = meshCoreTextAck(unpadded, peer),
+        // A room post is acknowledged with the reader's key, anything else with the sender's.
+        ack = meshCoreTextAck(unpadded, if (signed) me.publicKey else peer),
         floodPath =
         if (flooded) {
             MeshCoreRoute.Direct(pathLength, info.pathHashes.fold(ByteString.EMPTY) { a, b -> a.concat(b) })

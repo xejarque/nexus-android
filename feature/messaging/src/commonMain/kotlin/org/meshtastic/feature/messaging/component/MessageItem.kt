@@ -97,11 +97,13 @@ import org.jetbrains.compose.resources.stringResource
 import org.meshtastic.core.common.util.DateFormatter
 import org.meshtastic.core.common.util.MetricFormatter
 import org.meshtastic.core.common.util.formatString
+import org.meshtastic.core.model.GifLink
 import org.meshtastic.core.model.JenCorePayloadType
 import org.meshtastic.core.model.JenCoreRouteType
 import org.meshtastic.core.model.MeshCoreEcho
 import org.meshtastic.core.model.MeshCoreEchoes
 import org.meshtastic.core.model.MeshCoreHashNames
+import org.meshtastic.core.model.MeshCoreTapback
 import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.Message
 import org.meshtastic.core.model.MessageStatus
@@ -162,6 +164,8 @@ import org.meshtastic.core.ui.icon.HopCount
 import org.meshtastic.core.ui.icon.MeshtasticIcons
 import org.meshtastic.core.ui.icon.Reply
 import org.meshtastic.core.ui.icon.ShieldCheck
+import org.meshtastic.core.ui.theme.LocalMeshThemeMode
+import org.meshtastic.core.ui.theme.MeshStyle
 import org.meshtastic.core.ui.theme.MessageItemColors
 import org.meshtastic.core.ui.theme.StatusColors.DirectSignalPink
 import org.meshtastic.core.ui.theme.StatusColors.StatusGreen
@@ -236,6 +240,8 @@ fun MessageItem(
     hasSameNext: Boolean = false,
     searchQuery: String = "",
     translationAvailable: Boolean = false,
+    /** False to leave a received GIF undownloaded until tapped. */
+    autoLoadGifs: Boolean = true,
     isDirectMessage: Boolean = false,
     /** Resolved relay for this packet's `relay_node`, or its hex suffix when the node is unknown. */
     relayName: String? = null,
@@ -246,6 +252,10 @@ fun MessageItem(
     /** Raw copies of MeshCore channel messages; a match adds the full path and the region to the chips. */
     meshCoreEchoes: MeshCoreEchoes = MeshCoreEchoes.EMPTY,
     meshCoreChannelName: String? = null,
+    /** Distinct repeaters heard for an outgoing MeshCore message; [ackSummary] lists them one per line. */
+    meshCoreRepeaterCount: Int = 0,
+    /** Repeaters a received MeshCore message crossed, when the radio reported its path. */
+    meshCoreHops: Int? = null,
     /** Names the node behind a relay byte; called only when the actions sheet opens. */
     resolveRelay: (Int?) -> String? = { null },
     onTranslate: () -> Unit = {},
@@ -264,8 +274,6 @@ fun MessageItem(
             },
         ),
 ) {
-    val directSignalColor =
-        if (!message.viaMqtt && message.hopsAway == 0) MaterialTheme.colorScheme.DirectSignalPink else null
     var activeSheet by remember { mutableStateOf<ActiveSheet?>(null) }
     val clipboardManager = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
@@ -288,12 +296,17 @@ fun MessageItem(
         }
     val deliveryEcho = channelEcho.takeIf { message.fromLocal }
     val relayCount =
-        if (isMeshCore) deliveryEcho?.copies ?: message.meshCoreDeliveryAcks().size else message.acks.size
+        if (isMeshCore) {
+            meshCoreRepeaterCount.takeIf { it > 0 } ?: deliveryEcho?.copies ?: message.meshCoreDeliveryAcks().size
+        } else {
+            message.acks.size
+        }
     val showsRelays = message.showsRepeatedBy(relayCount)
     val statusText =
         if (showsRelays) {
             val header = stringResource(Res.string.repeated_by, relayCount).trimEnd(':')
-            if (!ackSummary.isNullOrBlank() && deliveryEcho == null) "$header:\n$ackSummary" else header
+            val listsRepeaters = meshCoreRepeaterCount > 0 || deliveryEcho == null
+            if (!ackSummary.isNullOrBlank() && listsRepeaters) "$header:\n$ackSummary" else header
         } else {
             stringResource(statusString.second)
         }
@@ -302,7 +315,15 @@ fun MessageItem(
     val isForgedAck = isAckProofForged(message.ackProofStatus)
     // While searching, always show the original text — FTS matches and highlights apply to it, not the translation.
     val showsTranslation = message.showTranslated && message.translatedText != null && searchQuery.isEmpty()
-    val bodyText = message.displayedText(searching = searchQuery.isNotEmpty())
+    val displayedText = message.displayedText(searching = searchQuery.isNotEmpty())
+    // The quote above a MeshCore reply already says whom it answers, so the mention is not repeated in the bubble.
+    val bodyText =
+        if (isMeshCore && message.originalMessage != null) {
+            MeshCoreTapback.stripMention(displayedText)
+        } else {
+            displayedText
+        }
+    val gif = remember(bodyText) { GifLink.parse(bodyText) }
     if (activeSheet != null) {
         ModalBottomSheet(onDismissRequest = { activeSheet = null }, sheetState = sheetState) {
             when (activeSheet) {
@@ -433,17 +454,39 @@ fun MessageItem(
             message.filtered || (inSelectionMode && !selected) -> NODE_TINT_MUTED
             else -> NODE_TINT_NORMAL
         }
-    val containerColor = nodeTintedContainer(nodeColor, fraction = tintFraction)
-    val cardBorder = nodeBorderStroke(nodeColor, active = selected)
-    val contentColor = MaterialTheme.colorScheme.onSurface
+    val meshStyle = MeshStyle.forMode(LocalMeshThemeMode.current)
+    val minimal = meshStyle?.minimal == true
+    val styled = meshStyle != null && !inSelectionMode && !message.filtered
+    val outgoing = styled && message.fromLocal && !minimal
+    val colors = MaterialTheme.colorScheme
+    val containerColor =
+        when {
+            outgoing -> colors.primary
+            styled && message.fromLocal -> colors.primaryContainer
+            styled -> colors.surfaceContainerHigh
+            else -> nodeTintedContainer(nodeColor, fraction = tintFraction)
+        }
+    val cardBorder = if (styled) null else nodeBorderStroke(nodeColor, active = selected)
+    val contentColor = if (outgoing) colors.onPrimary else colors.onSurface
+    val directSignalColor =
+        when {
+            outgoing -> contentColor
+            minimal -> colors.onSurfaceVariant
+            !message.viaMqtt && message.hopsAway == 0 -> colors.DirectSignalPink
+            else -> null
+        }
     val metadataStyle = MaterialTheme.typography.labelSmall
     val messageShape =
-        getMessageBubbleShape(
-            cornerRadius = 18.dp,
-            isSender = message.fromLocal,
-            hasSamePrev = hasSamePrev,
-            hasSameNext = hasSameNext,
-        )
+        if (minimal) {
+            RoundedCornerShape(18.dp)
+        } else {
+            getMessageBubbleShape(
+                cornerRadius = 18.dp,
+                isSender = message.fromLocal,
+                hasSamePrev = hasSamePrev,
+                hasSameNext = hasSameNext,
+            )
+        }
     val messageModifier =
         Modifier.padding(horizontal = 12.dp)
             .then(
@@ -454,7 +497,7 @@ fun MessageItem(
                 },
             )
     val senderName = if (message.fromLocal) ourNode.effectiveLongName else node.effectiveLongName
-    val messageA11yText = stringResource(Res.string.a11y_message_from, senderName, bodyText)
+    val messageA11yText = stringResource(Res.string.a11y_message_from, senderName, GifLink.previewText(bodyText))
     // Timestamp lives in the group header (Google Chat pattern) rather than inside every bubble; grouping is
     // time-windowed upstream, so the header time is always close to every message in the run.
     if (showUserName) {
@@ -465,6 +508,8 @@ fun MessageItem(
                 style = metadataStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        } else if (minimal) {
+            MinimalSender(node = node, timestamp = timestamp, onClick = onClickChip)
         } else {
             Row(
                 modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 2.dp),
@@ -535,7 +580,8 @@ fun MessageItem(
                 modifier = Modifier.align(if (message.fromLocal) Alignment.CenterEnd else Alignment.CenterStart),
             )
         }
-        Surface(
+        MessageBubbleSurface(
+            outgoing = outgoing,
             modifier =
             Modifier.align(if (message.fromLocal) Alignment.CenterEnd else Alignment.CenterStart)
                 .graphicsLayer { translationX = swipeOffset.value }
@@ -596,223 +642,272 @@ fun MessageItem(
                     role = Role.Button
                     isSensitiveData = true
                 },
-            color = containerColor,
+            color = if (minimal) Color.Transparent else containerColor,
             contentColor = contentColor,
-            shape = messageShape,
-            border = cardBorder,
+            shape = if (minimal) RectangleShape else messageShape,
+            border = cardBorder.takeUnless { minimal },
         ) {
-            Column(modifier = Modifier.width(IntrinsicSize.Max)) {
-                OriginalMessageSnippet(
-                    modifier = Modifier.fillMaxWidth(),
-                    message = message,
-                    ourNode = ourNode,
-                    onNavigateToOriginalMessage = onNavigateToOriginalMessage,
-                )
-
-                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                    if (searchQuery.isNotEmpty()) {
-                        HighlightedText(
-                            text = message.text,
-                            query = searchQuery,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = contentColor,
-                        )
+            Column(
+                modifier = Modifier.width(IntrinsicSize.Max),
+                horizontalAlignment = if (minimal && message.fromLocal) Alignment.End else Alignment.Start,
+            ) {
+                Column(
+                    modifier =
+                    if (minimal) {
+                        Modifier.width(IntrinsicSize.Max)
+                            .minimalBubble(containerColor, cardBorder, messageShape)
                     } else {
-                        val mentionDisplayName =
-                            remember(resolveMention) {
-                                { id: String ->
-                                    resolveMention(id)?.let { it.effectiveLongName.ifEmpty { it.user.short_name } }
-                                }
-                            }
-                        AutoLinkText(
-                            text = bodyText,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = contentColor,
-                            mentionName = mentionDisplayName,
-                            onMentionClick = { id -> resolveMention(id)?.let(onClickChip) },
-                        )
-                    }
+                        Modifier.fillMaxWidth()
+                    },
+                ) {
+                    OriginalMessageSnippet(
+                        modifier = Modifier.fillMaxWidth(),
+                        message = message,
+                        ourNode = ourNode,
+                        onNavigateToOriginalMessage = onNavigateToOriginalMessage,
+                    )
 
                     Column(
-                        modifier = Modifier.padding(top = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier =
+                        Modifier.padding(
+                            start = 12.dp,
+                            end = 12.dp,
+                            top = 8.dp,
+                            bottom = if (minimal) 8.dp else 0.dp,
+                        ),
                     ) {
-                        if (deliveryEcho != null || (isMeshCore && message.fromLocal && message.hasRadioReport())) {
-                            DiagnosticsRow {
-                                Snr(deliveryEcho?.snr ?: message.measuredSnr, colorOverride = directSignalColor)
-                                Rssi(deliveryEcho?.rssi ?: message.rssi, colorOverride = directSignalColor)
-                                val hops =
-                                    deliveryEcho?.path?.size ?: message.hopsAway.takeIf { message.hopStart > 0 }
-                                hops?.let {
-                                    Text(stringResource(Res.string.jencore_hops, it), style = metadataStyle)
+                        if (searchQuery.isNotEmpty()) {
+                            HighlightedText(
+                                text = message.text,
+                                query = searchQuery,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = contentColor,
+                            )
+                        } else {
+                            val mentionDisplayName =
+                                remember(resolveMention) {
+                                    { id: String ->
+                                        resolveMention(id)?.let {
+                                            it.effectiveLongName.ifEmpty { it.user.short_name }
+                                        }
+                                    }
                                 }
-                                message.frequencyError?.let {
-                                    Text(
-                                        stringResource(
-                                            Res.string.frequency_error,
-                                            MetricFormatter.frequencyError(it),
-                                        ),
-                                        style = metadataStyle,
-                                    )
-                                }
-                                deliveryEcho?.regionName?.let {
-                                    Text(stringResource(Res.string.jencore_region_name, it), style = metadataStyle)
-                                }
-                                if (deliveryEcho != null && deliveryEcho.path.isNotEmpty()) {
-                                    val path =
-                                        deliveryEcho.path.joinToString(" → ") { meshCoreNames.label(it.hex()) }
-                                    Text(
-                                        stringResource(Res.string.jencore_path, path),
-                                        style = metadataStyle,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                            val shownText = gif?.mention ?: bodyText
+                            if (shownText.isNotEmpty()) {
+                                AutoLinkText(
+                                    text = shownText,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = contentColor,
+                                    mentionName = mentionDisplayName,
+                                    onMentionClick = { id -> resolveMention(id)?.let(onClickChip) },
+                                )
                             }
-                        } else if (!message.fromLocal) {
-                            // All mesh diagnostics (signature, signal or hops, transport) grouped in one compact
-                            // run.
-                            DiagnosticsRow {
-                                val echo = channelEcho
-                                // XEdDSA is only set on verified broadcasts, never DMs — so this never shows on a
-                                // DM.
-                                if (message.xeddsaSigned) {
-                                    Icon(
-                                        imageVector = MeshtasticIcons.ShieldCheck,
-                                        contentDescription = stringResource(Res.string.security_signed_verified),
-                                        modifier = Modifier.size(14.dp),
-                                        tint = MaterialTheme.colorScheme.StatusGreen,
+                            gif?.let { GifContent(gif = it, autoLoad = autoLoadGifs) }
+                        }
+                    }
+                }
+                Column(
+                    modifier =
+                    Modifier.padding(
+                        start = if (minimal) 4.dp else 12.dp,
+                        end = if (minimal) 4.dp else 12.dp,
+                        top = 4.dp,
+                        bottom = if (minimal) 0.dp else 8.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (deliveryEcho != null || (isMeshCore && message.fromLocal && message.hasRadioReport())) {
+                        DiagnosticsRow {
+                            Snr(deliveryEcho?.snr ?: message.measuredSnr, colorOverride = directSignalColor)
+                            Rssi(deliveryEcho?.rssi ?: message.rssi, colorOverride = directSignalColor)
+                            val hops = deliveryEcho?.path?.size ?: message.hopsAway.takeIf { message.hopStart > 0 }
+                            hops?.let {
+                                Text(stringResource(Res.string.jencore_hops, it), style = metadataStyle)
+                            }
+                            message.frequencyError?.let {
+                                Text(
+                                    stringResource(
+                                        Res.string.frequency_error,
+                                        MetricFormatter.frequencyError(it),
+                                    ),
+                                    style = metadataStyle,
+                                )
+                            }
+                            deliveryEcho?.regionName?.let {
+                                Text(
+                                    stringResource(Res.string.jencore_region_name, it),
+                                    style = metadataStyle,
+                                )
+                            }
+                            if (deliveryEcho != null && deliveryEcho.path.isNotEmpty()) {
+                                val path = deliveryEcho.path.joinToString(" → ") { meshCoreNames.label(it.hex()) }
+                                Text(
+                                    stringResource(Res.string.jencore_path, path),
+                                    style = metadataStyle,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    } else if (!message.fromLocal) {
+                        // All mesh diagnostics (signature, signal or hops, transport) grouped in one
+                        // compact run.
+                        DiagnosticsRow {
+                            val echo = channelEcho
+                            // XEdDSA is only set on verified broadcasts, never DMs — so this never shows on
+                            // a DM.
+                            if (message.xeddsaSigned) {
+                                Icon(
+                                    imageVector = MeshtasticIcons.ShieldCheck,
+                                    contentDescription = stringResource(Res.string.security_signed_verified),
+                                    modifier = Modifier.size(14.dp),
+                                    tint = MaterialTheme.colorScheme.StatusGreen,
+                                )
+                            }
+                            TransportIcon(
+                                transport = message.transportMechanism,
+                                viaMqtt = message.viaMqtt,
+                                modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            message.okToMqtt
+                                ?.takeUnless { isMeshCore }
+                                ?.let { okToMqtt ->
+                                    val mqttDescription =
+                                        stringResource(
+                                            if (okToMqtt) {
+                                                Res.string.ok_to_mqtt
+                                            } else {
+                                                Res.string.not_ok_to_mqtt
+                                            },
+                                        )
+                                    Text(
+                                        text =
+                                        stringResource(
+                                            if (okToMqtt) {
+                                                Res.string.ok_to_mqtt_emoji
+                                            } else {
+                                                Res.string.not_ok_to_mqtt_emoji
+                                            },
+                                        ),
+                                        modifier = Modifier.semantics { contentDescription = mqttDescription },
+                                        style = metadataStyle,
                                     )
                                 }
-                                TransportIcon(
-                                    transport = message.transportMechanism,
-                                    viaMqtt = message.viaMqtt,
+                            // RF metrics are per reception, so they stay meaningful for relayed packets
+                            // too.
+                            // MQTT packets carry no local radio measurement.
+                            if (!message.viaMqtt) {
+                                Snr(echo?.snr ?: message.measuredSnr, colorOverride = directSignalColor)
+                                Rssi(echo?.rssi ?: message.rssi, colorOverride = directSignalColor)
+                            }
+                            val pathKnown = echo != null || meshCoreHops != null
+                            val crossedHops = message.hopsAway > 0 || message.hopStart > 0
+                            if (message.jenCoreMetadata?.isJenCore != true && (pathKnown || crossedHops)) {
+                                Icon(
+                                    imageVector = MeshtasticIcons.HopCount,
+                                    contentDescription = null,
                                     modifier = Modifier.size(14.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                message.okToMqtt
-                                    ?.takeUnless { isMeshCore }
-                                    ?.let { okToMqtt ->
-                                        val mqttDescription =
-                                            stringResource(
-                                                if (okToMqtt) Res.string.ok_to_mqtt else Res.string.not_ok_to_mqtt,
-                                            )
-                                        Text(
-                                            text =
-                                            stringResource(
-                                                if (okToMqtt) {
-                                                    Res.string.ok_to_mqtt_emoji
-                                                } else {
-                                                    Res.string.not_ok_to_mqtt_emoji
-                                                },
-                                            ),
-                                            modifier = Modifier.semantics { contentDescription = mqttDescription },
-                                            style = metadataStyle,
-                                        )
-                                    }
-                                // RF metrics are per reception, so they stay meaningful for relayed packets too.
-                                // MQTT packets carry no local radio measurement.
-                                if (!message.viaMqtt) {
-                                    Snr(echo?.snr ?: message.measuredSnr, colorOverride = directSignalColor)
-                                    Rssi(echo?.rssi ?: message.rssi, colorOverride = directSignalColor)
-                                }
-                                if (
-                                    message.jenCoreMetadata?.isJenCore != true &&
-                                    (echo != null || message.hopsAway > 0 || message.hopStart > 0)
-                                ) {
-                                    Icon(
-                                        imageVector = MeshtasticIcons.HopCount,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text =
-                                        if (isMeshCore) {
-                                            (echo?.path?.size ?: message.hopsAway).coerceAtLeast(0).toString()
-                                        } else if (message.hopStart > 0) {
-                                            "${message.hopsAway.coerceAtLeast(0)}/${message.hopStart}"
-                                        } else {
-                                            message.hopsAway.toString()
-                                        },
-                                        style = metadataStyle,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                if (relayName != null) {
-                                    Text(
-                                        text = stringResource(Res.string.message_relay_node, relayName),
-                                        style = metadataStyle,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                // Nexus-only diagnostics. Both are optional, so upstream firmware and packets where
-                                // the radio measured nothing simply render no chip.
-                                message.frequencyError?.let { frequencyError ->
-                                    Text(
-                                        text =
-                                        stringResource(
-                                            Res.string.frequency_error,
-                                            MetricFormatter.frequencyError(frequencyError),
-                                        ),
-                                        style = metadataStyle,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                message.codingRate?.let { codingRate ->
-                                    Text(
-                                        text =
-                                        stringResource(
-                                            Res.string.coding_rate,
-                                            codingRate + CODING_RATE_DISPLAY_OFFSET,
-                                        ),
-                                        style = metadataStyle,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                RxSfTier.of(message.sfTier)?.let { sfTier ->
-                                    Text(
-                                        text = rxSfTierLabel(sfTier),
-                                        style = metadataStyle,
-                                        color = rxSfTierColor(sfTier, MaterialTheme.colorScheme.onSurfaceVariant),
-                                    )
-                                }
-                                message.jenCoreMetadata
-                                    ?.takeIf { it.isJenCore }
-                                    ?.let { jenCore ->
-                                        JenCoreChips(jenCore, metadataStyle, meshCoreNames, echo)
-                                    }
+                                Text(
+                                    text =
+                                    if (isMeshCore) {
+                                        (meshCoreHops ?: echo?.path?.size ?: message.hopsAway)
+                                            .coerceAtLeast(0)
+                                            .toString()
+                                    } else if (message.hopStart > 0) {
+                                        "${message.hopsAway.coerceAtLeast(0)}/${message.hopStart}"
+                                    } else {
+                                        message.hopsAway.toString()
+                                    },
+                                    style = metadataStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
+                            if (relayName != null) {
+                                Text(
+                                    text = stringResource(Res.string.message_relay_node, relayName),
+                                    style = metadataStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            // Nexus-only diagnostics. Both are optional, so upstream firmware and packets
+                            // where
+                            // the radio measured nothing simply render no chip.
+                            message.frequencyError?.let { frequencyError ->
+                                Text(
+                                    text =
+                                    stringResource(
+                                        Res.string.frequency_error,
+                                        MetricFormatter.frequencyError(frequencyError),
+                                    ),
+                                    style = metadataStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            message.codingRate?.let { codingRate ->
+                                Text(
+                                    text =
+                                    stringResource(
+                                        Res.string.coding_rate,
+                                        codingRate + CODING_RATE_DISPLAY_OFFSET,
+                                    ),
+                                    style = metadataStyle,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            RxSfTier.of(message.sfTier)?.let { sfTier ->
+                                Text(
+                                    text = rxSfTierLabel(sfTier),
+                                    style = metadataStyle,
+                                    color = rxSfTierColor(sfTier, MaterialTheme.colorScheme.onSurfaceVariant),
+                                )
+                            }
+                            message.jenCoreMetadata
+                                ?.takeIf { it.isJenCore }
+                                ?.let { jenCore ->
+                                    JenCoreChips(jenCore, metadataStyle, meshCoreNames, echo)
+                                }
                         }
-                        if (containsBel) {
-                            Text(text = "\uD83D\uDD14")
-                        }
-                        if (message.filtered) {
-                            Text(
-                                text = stringResource(Res.string.filter_message_label),
-                                style = metadataStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (showsTranslation) {
-                            Text(
-                                text = stringResource(Res.string.message_translated_label),
-                                style = metadataStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (message.fromLocal) {
-                            MessageStatusLabel(
-                                status = message.status ?: MessageStatus.UNKNOWN,
-                                text = statusText,
-                                metadataStyle = metadataStyle,
-                                isWarning = isDirectImplicitAck || isRetryableFailure || isForgedAck,
-                                onStatusClick = onStatusClick,
-                                maxLines = if (showsRelays) 4 else 1,
-                            )
-                        }
+                    }
+                    if (containsBel) {
+                        Text(text = "\uD83D\uDD14")
+                    }
+                    if (message.filtered) {
+                        Text(
+                            text = stringResource(Res.string.filter_message_label),
+                            style = metadataStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (showsTranslation) {
+                        Text(
+                            text = stringResource(Res.string.message_translated_label),
+                            style = metadataStyle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (message.fromLocal) {
+                        MessageStatusLabel(
+                            status = message.status ?: MessageStatus.UNKNOWN,
+                            text = statusText,
+                            metadataStyle = metadataStyle,
+                            isWarning = isDirectImplicitAck || isRetryableFailure || isForgedAck,
+                            onStatusClick = onStatusClick,
+                            tint =
+                            when {
+                                outgoing -> contentColor
+
+                                minimal && message.status == MessageStatus.DELIVERED && !isForgedAck ->
+                                    colors.onSurfaceVariant
+
+                                else -> null
+                            },
+                            maxLines = if (showsRelays) 4 else 1,
+                        )
                     }
                 }
             }
@@ -888,8 +983,9 @@ private fun MessageStatusLabel(
     onStatusClick: () -> Unit,
     modifier: Modifier = Modifier,
     maxLines: Int = 1,
+    tint: Color? = null,
 ) {
-    val statusColor = messageStatusColor(status, isWarning = isWarning)
+    val statusColor = tint ?: messageStatusColor(status, isWarning = isWarning)
     Row(
         modifier =
         modifier
@@ -927,7 +1023,7 @@ private fun translationRowStateFor(message: Message, translationAvailable: Boole
     message.translatedText != null ->
         if (message.showTranslated) TranslationRowState.ShowOriginal else TranslationRowState.ShowTranslation
 
-    !translationAvailable || message.text.isBlank() -> null
+    !translationAvailable || message.text.isBlank() || GifLink.parse(message.text) != null -> null
 
     else -> TranslationRowState.Translate
 }
@@ -979,7 +1075,7 @@ private fun OriginalMessageSnippet(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = originalMessage.text,
+                    text = GifLink.previewText(originalMessage.text),
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

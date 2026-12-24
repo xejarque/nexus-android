@@ -72,10 +72,12 @@ import org.meshtastic.core.repository.AdsbRepository
 import org.meshtastic.core.repository.FromRadioPacketHandler
 import org.meshtastic.core.repository.JenCoreRawRepository
 import org.meshtastic.core.repository.MeshCoreCompanionRepository
+import org.meshtastic.core.repository.MeshCoreObserver
 import org.meshtastic.core.repository.MeshDataHandler
 import org.meshtastic.core.repository.MeshLogRepository
 import org.meshtastic.core.repository.MeshMessageProcessor
 import org.meshtastic.core.repository.NodeManager
+import org.meshtastic.core.repository.PhoneChannelRepository
 import org.meshtastic.core.repository.RadioInterfaceService
 import org.meshtastic.core.repository.RadioSessionContext
 import org.meshtastic.core.repository.ReceivedRadioFrame
@@ -102,6 +104,8 @@ class MeshMessageProcessorImpl(
     private val wardriveRepository: Lazy<WardriveRepository>,
     private val adsbRepository: Lazy<AdsbRepository>,
     private val meshCoreCompanion: Lazy<MeshCoreCompanionRepository>,
+    private val phoneChannels: Lazy<PhoneChannelRepository>,
+    private val meshCoreObserver: Lazy<MeshCoreObserver>,
     private val scope: ServiceScope,
 ) : MeshMessageProcessor {
     private val rawTunnelAssembler = RawTunnelAssembler()
@@ -363,9 +367,15 @@ class MeshMessageProcessorImpl(
 
                 RawTunnelAssembler.Result.Incomplete -> return
 
-                RawTunnelAssembler.Result.NotRaw -> logEncryptedPacket(packet, myNodeNum, session, diagnostics)
+                RawTunnelAssembler.Result.NotRaw -> {
+                    logEncryptedPacket(packet, myNodeNum, session, diagnostics)
+                    phoneChannels.value.onEncryptedPacket(packet, myNodeNum, session)
+                }
             }
             return
+        }
+        if (packet.from == myNodeNum && decoded.portnum == PortNum.TEXT_MESSAGE_APP) {
+            phoneChannels.value.onRadioText(decoded.payload.utf8(), myNodeNum)
         }
         val loggedPacket = packet.redactedForLog()
         val log =
@@ -586,8 +596,9 @@ class MeshMessageProcessorImpl(
                     channel = frame.channel,
                 )
             jenCoreRawRepository.value.insert(packet)
+            meshCoreObserver.value.publish(packet)
             // The virtual companion hears what the radio hears, whatever screen is open.
-            meshCoreCompanion.value.receive(packet)
+            meshCoreCompanion.value.receive(packet)?.let { phoneChannels.value.onMeshCoreText(it, frame.fromNum) }
         }
     }
 

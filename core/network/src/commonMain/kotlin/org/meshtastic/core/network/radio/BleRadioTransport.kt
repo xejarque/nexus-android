@@ -832,6 +832,9 @@ class BleRadioTransport(
         (activeSession.value?.profile as? MeshCoreRadioProfile)?.onTextStored(id, sender)
     }
 
+    override suspend fun runRadioCli(line: String): String? =
+        (activeSession.value?.profile as? MeshCoreRadioProfile)?.runCli(line)
+
     // --- RadioTransport Implementation ---
 
     /**

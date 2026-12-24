@@ -50,6 +50,9 @@ kotlin {
             implementation(projects.core.resources)
             implementation(projects.core.ui)
 
+            implementation(libs.coil)
+            implementation(libs.ktor.client.core)
+            implementation(libs.kotlinx.serialization.json)
             implementation(libs.androidx.paging.common)
             implementation(libs.androidx.paging.compose)
             implementation(libs.kotlinx.collections.immutable)
@@ -63,7 +66,10 @@ kotlin {
 
         androidMain.dependencies { implementation(libs.androidx.work.runtime.ktx) }
 
-        commonTest.dependencies { implementation(libs.compose.multiplatform.ui.test) }
+        commonTest.dependencies {
+            implementation(libs.compose.multiplatform.ui.test)
+            implementation(libs.ktor.client.mock)
+        }
 
         jvmTest.dependencies { implementation(compose.desktop.currentOs) }
     }

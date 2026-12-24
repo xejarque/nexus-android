@@ -55,7 +55,13 @@ data class GuestAnswer(
 )
 
 /** One line of the console: a command we sent or an answer that came back. */
-data class ConsoleLine(val time: Long, val outgoing: Boolean, val text: String)
+data class ConsoleLine(
+    val time: Long,
+    val outgoing: Boolean,
+    val text: String,
+    /** Holds a key or password: shown masked until tapped. */
+    val secret: Boolean = false,
+)
 
 /** Everything the app knows about its admin session with one repeater or room server. */
 data class RepeaterSession(
@@ -76,6 +82,8 @@ data class RepeaterSession(
     /** Timestamp tag of the status request still waiting, matched against the answer's tag. */
     val statusTag: Long? = null,
     val console: List<ConsoleLine> = emptyList(),
+    /** True while the last command asked for a secret, so its answer is masked. */
+    val awaitingSecret: Boolean = false,
     val guest: Map<GuestQuery, GuestAnswer> = emptyMap(),
 ) {
     /** True once any login was answered, whatever the role. */
@@ -135,7 +143,14 @@ private val LOCKOUT_PREFIXES =
         "set af",
         "set repeat",
         "region",
+        "tempradio",
+        "start dfu",
+        "poweroff",
+        "shutdown",
+        "clkreboot",
     )
+private val SECRET_QUERIES = listOf("get prv.key", "get password", "get guest.password", "get ro.password")
+private val SECRET_SETTERS = listOf("password", "set prv.key", "set guest.password", "set ro.password")
 private val WHITESPACE = Regex("\\s+")
 
 /**
@@ -149,6 +164,20 @@ fun cliRisk(command: String): CliRisk {
         text in READ_ONLY_WORDS || READ_ONLY_PREFIXES.any { text.startsWith(it) } -> CliRisk.READ_ONLY
         else -> CliRisk.CHANGE
     }
+}
+
+/** True when the answer to [command] is a key or password. */
+fun asksForSecret(command: String): Boolean {
+    val text = command.trim().lowercase().replace(WHITESPACE, " ")
+    return SECRET_QUERIES.any { text == it } || SECRET_SETTERS.any { text.startsWith("$it ") }
+}
+
+/** [command] as it may be kept and shown: a key or password being set is replaced by dots. */
+fun redactedCli(command: String): String {
+    val words = command.trim().split(WHITESPACE)
+    val text = words.joinToString(" ").lowercase()
+    val setter = SECRET_SETTERS.firstOrNull { text.startsWith("$it ") } ?: return command.trim()
+    return (words.take(setter.split(" ").size) + "••••").joinToString(" ")
 }
 
 /** Commands offered as one-tap buttons; all read-only. */

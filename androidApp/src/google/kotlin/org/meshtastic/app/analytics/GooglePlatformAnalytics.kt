@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.app.analytics
 
 import android.app.ActivityManager
@@ -30,6 +47,7 @@ import co.touchlab.kermit.Severity
 import com.datadog.android.Datadog
 import com.datadog.android.DatadogSite
 import com.datadog.android.core.configuration.Configuration
+import com.datadog.android.event.EventMapper
 import com.datadog.android.log.Logger
 import com.datadog.android.log.Logs
 import com.datadog.android.log.LogsConfiguration
@@ -39,6 +57,7 @@ import com.datadog.android.rum.Rum
 import com.datadog.android.rum.RumActionType
 import com.datadog.android.rum.RumConfiguration
 import com.datadog.android.rum.configuration.VitalsUpdateFrequency
+import com.datadog.android.rum.model.ResourceEvent
 import com.datadog.android.sessionreplay.SessionReplay
 import com.datadog.android.sessionreplay.SessionReplayConfiguration
 import com.datadog.android.sessionreplay.TextAndInputPrivacy
@@ -191,6 +210,7 @@ class GooglePlatformAnalytics(private val context: Context, private val analytic
                 .setVitalsUpdateFrequency(VitalsUpdateFrequency.NEVER)
                 .trackNonFatalAnrs(true) // Android-specific; no iOS equivalent
                 .setSessionSampleRate(sampleRate)
+                .setResourceEventMapper(DropGifRequests)
                 .build()
         Rum.enable(rumConfiguration)
 
@@ -476,4 +496,9 @@ private val loggingFramePrefixes: List<String> =
 private fun loggedException(message: String): Exception = Exception(message).apply {
     val callerFrames = stackTrace.dropWhile { frame -> loggingFramePrefixes.any { frame.className.startsWith(it) } }
     if (callerFrames.isNotEmpty()) stackTrace = callerFrames.toTypedArray()
+}
+
+/** A GIF's address names the GIF someone sent, which is message content and stays out of analytics. */
+private object DropGifRequests : EventMapper<ResourceEvent> {
+    override fun map(event: ResourceEvent): ResourceEvent? = event.takeUnless { "giphy.com/" in it.resource.url }
 }

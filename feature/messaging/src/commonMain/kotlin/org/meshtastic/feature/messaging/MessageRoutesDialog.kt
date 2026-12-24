@@ -48,6 +48,8 @@ import org.jetbrains.compose.resources.stringResource
 import org.meshtastic.core.common.util.MetricFormatter
 import org.meshtastic.core.model.MessageRoute
 import org.meshtastic.core.resources.Res
+import org.meshtastic.core.resources.message_routes_card_copy
+import org.meshtastic.core.resources.message_routes_card_echo
 import org.meshtastic.core.resources.message_routes_direct
 import org.meshtastic.core.resources.message_routes_empty
 import org.meshtastic.core.resources.message_routes_hops
@@ -117,7 +119,7 @@ private fun RoutesWithMap(
         RouteMap(plot(routes[selected]), Modifier.weight(1f).fillMaxWidth())
         LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
             itemsIndexed(routes) { index, route ->
-                RouteItem(route, names, selected = index == selected, onClick = { picked = index })
+                RouteItem(index + 1, route, names, selected = index == selected, onClick = { picked = index })
             }
         }
     }
@@ -150,13 +152,16 @@ private fun RouteMap(plot: RouteMapPlot?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun RouteItem(route: MessageRoute, names: RouteNames, selected: Boolean, onClick: () -> Unit) {
+private fun RouteItem(number: Int, route: MessageRoute, names: RouteNames, selected: Boolean, onClick: () -> Unit) {
     val container = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
     val signal =
         listOfNotNull(route.rssi?.let { MetricFormatter.rssi(it) }, route.snr?.let { MetricFormatter.snr(it, 1) })
             .joinToString(" · ")
     ListItem(
-        headlineContent = { Text(routeTitle(route)) },
+        headlineContent = {
+            val card = if (names.isEcho) Res.string.message_routes_card_echo else Res.string.message_routes_card_copy
+            Text(stringResource(card, number) + " · " + routeTitle(route))
+        },
         supportingContent = {
             Column {
                 Text(routeSteps(route, names))

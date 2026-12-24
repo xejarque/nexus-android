@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.core.ui.component
 
 import androidx.compose.material3.MaterialTheme
@@ -38,12 +55,13 @@ fun ElevationInfo(
     system: MeasurementSystem,
     suffix: String = stringResource(Res.string.elevation_suffix),
     contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    showLabel: Boolean = true,
 ) {
     IconInfo(
         modifier = modifier,
         icon = MeshtasticIcons.Elevation,
         contentDescription = stringResource(Res.string.altitude),
-        label = stringResource(Res.string.altitude),
+        label = if (showLabel) stringResource(Res.string.altitude) else null,
         text = altitude.toElevationString(system) + " " + suffix,
         contentColor = contentColor,
     )

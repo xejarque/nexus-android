@@ -524,7 +524,10 @@ private fun ApplicationScope.MeshtasticWindow(
                 LocalTracerouteMapOverlayInsetsProvider provides
                     TracerouteMapOverlayInsets(overlayPadding = PaddingValues(bottom = 48.dp)),
             ) {
-                AppTheme(darkTheme = isDarkTheme) { DesktopMainScreen(uiViewModel, multiBackstack) }
+                val activeTheme by uiViewModel.theme.collectAsStateWithLifecycle()
+                AppTheme(themeMode = activeTheme, darkTheme = isDarkTheme) {
+                    DesktopMainScreen(uiViewModel, multiBackstack)
+                }
             }
         }
     }

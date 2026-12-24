@@ -51,7 +51,7 @@ import org.meshtastic.feature.connections.model.DeviceListEntry
 internal fun processTcpServices(
     tcpServices: List<DiscoveredService>,
     recentAddresses: List<RecentAddress>,
-    defaultShortName: String = "Jentastic",
+    defaultShortName: String = "MeshtaCore",
 ): List<DeviceListEntry.Tcp> {
     val recentMap = recentAddresses.associateBy({ it.address }) { it.name }
     return tcpServices

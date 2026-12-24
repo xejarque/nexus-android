@@ -214,6 +214,10 @@ class MessageViewModelTranslationTest {
                 messageTranslationService = translationService,
                 snackbarManager = snackbarManager,
                 jenCoreRawRepository = EmptyJenCoreRawRepository(),
+                phoneChannelRepository =
+                mock<org.meshtastic.core.repository.PhoneChannelRepository> {
+                    every { state } returns MutableStateFlow(org.meshtastic.core.repository.PhoneChannelsState())
+                },
             )
     }
 

@@ -155,6 +155,9 @@ sealed interface JenCoreRoute : Route {
     /** Messages and commands held for sending later. */
     @Serializable data object NexusScheduled : JenCoreRoute
 
+    /** Every command of the connected radio's own firmware, in menus. */
+    @Serializable data object RadioCommands : JenCoreRoute
+
     /** Aircraft from an OxiMesh node in ADS-B mode, and `SETADSB` for the connected node. */
     @Serializable data object NexusAdsb : JenCoreRoute
 }

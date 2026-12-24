@@ -18,8 +18,10 @@ package org.meshtastic.core.repository
 
 import kotlinx.coroutines.flow.StateFlow
 import org.meshtastic.core.model.CompanionData
+import org.meshtastic.core.model.CompanionMessage
 import org.meshtastic.core.model.CompanionProfile
 import org.meshtastic.core.model.MeshCoreShare
+import org.meshtastic.core.model.PhoneChannelData
 import org.meshtastic.core.model.RawTunnelPacket
 
 /** Why a send did not go out. */
@@ -59,8 +61,11 @@ interface MeshCoreCompanionRepository {
     /** Room server sign-ins asked for in this app run, by public key hex. */
     val rooms: StateFlow<Map<String, RoomLogin>>
 
-    /** Reads a raw frame the radio heard. Called for every MeshCore frame, whatever screen is open. */
-    suspend fun receive(packet: RawTunnelPacket)
+    /**
+     * Reads a raw frame the radio heard. Called for every MeshCore frame, whatever screen is open. Returns the channel
+     * message it brought: a new one, or one of ours heard repeated.
+     */
+    suspend fun receive(packet: RawTunnelPacket): CompanionMessage?
 
     suspend fun setProfile(profile: CompanionProfile)
 
@@ -85,6 +90,9 @@ interface MeshCoreCompanionRepository {
     suspend fun resetPath(publicKeyHex: String)
 
     suspend fun addChannel(name: String, keyHex: String): Boolean
+
+    /** Changes what the phone remembers about its channels; numbers are assigned to any channel that lacks one. */
+    suspend fun updatePhoneChannels(change: (PhoneChannelData) -> PhoneChannelData)
 
     suspend fun removeChannel(keyHex: String)
 

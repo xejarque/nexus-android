@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -55,6 +56,8 @@ import org.meshtastic.core.resources.meshcore_admin_console
 import org.meshtastic.core.resources.meshcore_admin_console_hint
 import org.meshtastic.core.resources.meshcore_admin_console_needs_admin
 import org.meshtastic.core.resources.meshcore_admin_send
+import org.meshtastic.core.resources.radio_commands_hide
+import org.meshtastic.core.resources.radio_commands_show
 
 @Composable
 internal fun ConsoleCard(session: RepeaterSession, onSend: (String) -> Unit) {
@@ -124,9 +127,17 @@ private fun ConsoleLog(lines: List<ConsoleLine>) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                var revealed by remember(line) { mutableStateOf(!line.secret) }
+                if (line.secret) {
+                    TextButton(onClick = { revealed = !revealed }) {
+                        val toggle = if (revealed) Res.string.radio_commands_hide else Res.string.radio_commands_show
+                        Text(stringResource(toggle))
+                    }
+                }
                 SelectionContainer {
+                    val shown = if (revealed) line.text else "••••"
                     Text(
-                        text = if (line.outgoing) "> ${line.text}" else line.text,
+                        text = if (line.outgoing) "> $shown" else shown,
                         style = MaterialTheme.typography.bodyMedium,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = if (line.outgoing) FontWeight.Bold else FontWeight.Normal,

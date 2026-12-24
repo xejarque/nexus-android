@@ -32,6 +32,10 @@ private const val NODE_PREFIX_MASK = -0x1000000
 
 private fun String.isMeshCoreChannel() = startsWith("MC:") || startsWith("JC:")
 
+/** The network a radio channel slot is on, told by the prefix the firmware puts on MeshCore ones. */
+fun String.meshProfileOfChannelName(): MeshProfile =
+    if (isMeshCoreChannel()) MeshProfile.MESHCORE else MeshProfile.MESHTASTIC
+
 /** The firmware supplies this prefix on synthetic nodes and uses an unset hardware model. */
 val Node.meshProfile: MeshProfile
     get() =
@@ -75,6 +79,9 @@ fun ChannelSet.conversationProfile(
     retiredName: String? = null,
     packet: DataPacket? = null,
 ): MeshProfile {
+    contact.channelOrNull?.takeIf(PhoneChannelNumbers::isPhoneChannel)?.let {
+        return PhoneChannelNumbers.profileOf(it)
+    }
     val isMeshCore =
         when (contact.address) {
             NodeAddress.Broadcast ->
@@ -97,3 +104,16 @@ private fun DataPacket?.isStoredMeshCore(): Boolean =
 const val MESH_CORE_COMPANION_VERSION_PREFIX = "MeshCore "
 
 fun String?.isMeshCoreCompanionVersion(): Boolean = this?.startsWith(MESH_CORE_COMPANION_VERSION_PREFIX) == true
+
+private const val COMPANION_SLOTS_SEPARATOR = "+ch"
+
+/** How a companion radio's channel slot count travels with its version: the metadata has no field of its own for it. */
+fun meshCoreCompanionVersion(firmwareVersion: String, channelSlots: Int): String =
+    MESH_CORE_COMPANION_VERSION_PREFIX + firmwareVersion + COMPANION_SLOTS_SEPARATOR + channelSlots
+
+/** The channel slots a companion radio declared; null for any other radio. */
+fun String?.meshCoreChannelSlots(): Int? = takeIf {
+    it.isMeshCoreCompanionVersion()
+}
+    ?.substringAfterLast(COMPANION_SLOTS_SEPARATOR, "")
+    ?.toIntOrNull()

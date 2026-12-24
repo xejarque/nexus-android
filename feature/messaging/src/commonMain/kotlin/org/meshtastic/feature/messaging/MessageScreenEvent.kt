@@ -47,6 +47,9 @@ internal sealed interface MessageScreenEvent {
     /** Send a new text message. */
     data class SendMessage(val text: String, val replyingToPacketId: Int? = null) : MessageScreenEvent
 
+    /** Send a GIF as its own message, leaving the text being written untouched. */
+    data class SendGif(val gifId: String, val replyingToPacketId: Int? = null) : MessageScreenEvent
+
     /** Send an emoji reaction to a specific message. */
     data class SendReaction(val emoji: String, val messageId: Int) : MessageScreenEvent
 

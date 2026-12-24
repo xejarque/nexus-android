@@ -19,18 +19,27 @@
 package org.meshtastic.core.model
 
 /**
- * AES-128 in ECB mode (FIPS-197) in plain Kotlin, because common code has no platform cipher. ECB is what MeshCore uses
- * for every packet, so it is all the app needs.
+ * AES-128 and AES-256 (FIPS-197) in plain Kotlin, because common code has no platform cipher. MeshCore uses AES-128 in
+ * ECB mode for every packet; Meshtastic channels use AES in CTR mode with either key size.
  *
  * The S-box is a table lookup, so this is not hardened against timing attacks by code on the same device. Over the air
  * MeshCore's own design (ECB, a 2-byte MAC) is the weaker part.
  */
-internal object Aes128 {
+@Suppress("TooManyFunctions")
+internal object Aes {
     const val BLOCK_SIZE = 16
     private const val KEY_SIZE = 16
-    private const val ROUNDS = 10
-    private const val EXPANDED_SIZE = BLOCK_SIZE * (ROUNDS + 1)
+    private const val LONG_KEY_SIZE = 32
     private const val COLUMNS = 4
+
+    /** Round keys are the key's word count plus seven: 11 for AES-128, 15 for AES-256. */
+    private const val LAST_ROUNDS_OVER_WORDS = 7
+
+    /** CTR increments the last four bytes of the counter block, as the firmware's cipher does. */
+    private const val COUNTER_BYTES = 4
+
+    /** Ten rounds for a 16 byte key, fourteen for a 32 byte one. */
+    private fun rounds(expanded: IntArray) = expanded.size / BLOCK_SIZE - 1
 
     private val sBox = IntArray(256)
     private val inverseSBox = IntArray(256)
@@ -69,21 +78,24 @@ internal object Aes128 {
     }
 
     private fun expandKey(key: ByteArray): IntArray {
-        val expanded = IntArray(EXPANDED_SIZE)
-        for (i in 0 until KEY_SIZE) expanded[i] = key[i].toInt() and 0xFF
+        val keyWords = key.size / COLUMNS
+        val expanded = IntArray(BLOCK_SIZE * (keyWords + LAST_ROUNDS_OVER_WORDS))
+        for (i in key.indices) expanded[i] = key[i].toInt() and 0xFF
         var roundConstant = 1
         val word = IntArray(COLUMNS)
-        for (i in KEY_SIZE until EXPANDED_SIZE step COLUMNS) {
+        for (i in key.size until expanded.size step COLUMNS) {
             for (j in 0 until COLUMNS) word[j] = expanded[i - COLUMNS + j]
-            if (i % KEY_SIZE == 0) {
+            if (i % key.size == 0) {
                 val first = word[0]
                 word[0] = sBox[word[1]] xor roundConstant
                 word[1] = sBox[word[2]]
                 word[2] = sBox[word[3]]
                 word[3] = sBox[first]
                 roundConstant = multiply(roundConstant, 2)
+            } else if (key.size == LONG_KEY_SIZE && i % key.size == BLOCK_SIZE) {
+                for (j in 0 until COLUMNS) word[j] = sBox[word[j]]
             }
-            for (j in 0 until COLUMNS) expanded[i + j] = expanded[i - KEY_SIZE + j] xor word[j]
+            for (j in 0 until COLUMNS) expanded[i + j] = expanded[i - key.size + j] xor word[j]
         }
         return expanded
     }
@@ -117,30 +129,65 @@ internal object Aes128 {
         }
     }
 
+    private fun encryptBlock(state: IntArray, expanded: IntArray) {
+        addRoundKey(state, expanded, 0)
+        for (round in 1 until rounds(expanded)) {
+            shiftAndSubstitute(state)
+            mixColumns(state)
+            addRoundKey(state, expanded, round)
+        }
+        shiftAndSubstitute(state)
+        addRoundKey(state, expanded, rounds(expanded))
+    }
+
     /**
      * Encrypts [plain] block by block (ECB). The last block is padded with zeros, as MeshCore does, so the result is
-     * always a whole number of blocks. Returns null unless [key] is 16 bytes and [plain] is not empty.
+     * always a whole number of blocks. Returns null unless [key] is 16 or 32 bytes and [plain] is not empty.
      */
     fun encryptEcb(key: ByteArray, plain: ByteArray): ByteArray? {
-        if (key.size != KEY_SIZE || plain.isEmpty()) return null
+        if (!isKeySize(key.size) || plain.isEmpty()) return null
         val expanded = expandKey(key)
         val padded = plain.copyOf((plain.size + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE)
         val cipher = ByteArray(padded.size)
         val state = IntArray(BLOCK_SIZE)
         for (block in padded.indices step BLOCK_SIZE) {
             for (i in 0 until BLOCK_SIZE) state[i] = padded[block + i].toInt() and 0xFF
-            addRoundKey(state, expanded, 0)
-            for (round in 1 until ROUNDS) {
-                shiftAndSubstitute(state)
-                mixColumns(state)
-                addRoundKey(state, expanded, round)
-            }
-            shiftAndSubstitute(state)
-            addRoundKey(state, expanded, ROUNDS)
+            encryptBlock(state, expanded)
             for (i in 0 until BLOCK_SIZE) cipher[block + i] = state[i].toByte()
         }
         return cipher
     }
+
+    /**
+     * CTR mode, which encrypts and decrypts alike: [data] mixed with the encrypted counter blocks, starting at
+     * [counter]. Returns null unless [key] is 16 or 32 bytes and [counter] one block.
+     */
+    fun ctr(key: ByteArray, counter: ByteArray, data: ByteArray): ByteArray? {
+        if (!isKeySize(key.size) || counter.size != BLOCK_SIZE) return null
+        val expanded = expandKey(key)
+        val block = counter.copyOf()
+        val state = IntArray(BLOCK_SIZE)
+        val result = ByteArray(data.size)
+        for (i in data.indices) {
+            val at = i % BLOCK_SIZE
+            if (at == 0) {
+                for (j in 0 until BLOCK_SIZE) state[j] = block[j].toInt() and 0xFF
+                encryptBlock(state, expanded)
+                increment(block)
+            }
+            result[i] = (data[i].toInt() xor state[at]).toByte()
+        }
+        return result
+    }
+
+    private fun increment(counter: ByteArray) {
+        for (i in counter.lastIndex downTo counter.size - COUNTER_BYTES) {
+            counter[i]++
+            if (counter[i].toInt() != 0) return
+        }
+    }
+
+    private fun isKeySize(size: Int) = size == KEY_SIZE || size == LONG_KEY_SIZE
 
     /** Undoes ShiftRows and SubBytes in one pass; the state is column-major, so byte `row + 4 * column`. */
     private fun inverseShiftAndSubstitute(state: IntArray) {
@@ -168,18 +215,18 @@ internal object Aes128 {
     }
 
     /**
-     * Decrypts [cipher] block by block (ECB, no padding removed). Returns null unless [key] is 16 bytes and [cipher] is
-     * a whole number of blocks.
+     * Decrypts [cipher] block by block (ECB, no padding removed). Returns null unless [key] is 16 or 32 bytes and
+     * [cipher] is a whole number of blocks.
      */
     fun decryptEcb(key: ByteArray, cipher: ByteArray): ByteArray? {
-        if (key.size != KEY_SIZE || cipher.isEmpty() || cipher.size % BLOCK_SIZE != 0) return null
+        if (!isKeySize(key.size) || cipher.isEmpty() || cipher.size % BLOCK_SIZE != 0) return null
         val expanded = expandKey(key)
         val plain = ByteArray(cipher.size)
         val state = IntArray(BLOCK_SIZE)
         for (block in cipher.indices step BLOCK_SIZE) {
             for (i in 0 until BLOCK_SIZE) state[i] = cipher[block + i].toInt() and 0xFF
-            addRoundKey(state, expanded, ROUNDS)
-            for (round in ROUNDS - 1 downTo 1) {
+            addRoundKey(state, expanded, rounds(expanded))
+            for (round in rounds(expanded) - 1 downTo 1) {
                 inverseShiftAndSubstitute(state)
                 addRoundKey(state, expanded, round)
                 inverseMixColumns(state)

@@ -17,33 +17,42 @@
 package org.meshtastic.core.ui.component
 
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import org.meshtastic.core.model.MeshProfile
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class MeshProfileSelectorUiTest {
     @Test
-    fun profilesExposeSelectionAndKeepLargeCountsCompact() = runComposeUiTest {
+    fun eachNetworkOwnsItsUnreadCountAndSelectedState() = runComposeUiTest {
         val selected = mutableStateOf(MeshProfile.MESHTASTIC)
         setContent {
-            MeshProfileSelector(selected.value, mapOf(MeshProfile.MESHCORE to 123), { selected.value = it })
+            MeshProfileSelector(
+                selected.value,
+                mapOf(MeshProfile.MESHCORE to 123, MeshProfile.MESHTASTIC to 3),
+                { selected.value = it },
+            )
         }
-        val tabs = onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
-        tabs.assertCountEquals(2)
-        tabs[0].assertIsSelected().assertHeightIsAtLeast(48.dp)
-        tabs[1].assertHeightIsAtLeast(48.dp).performClick()
-        tabs[1].assertIsSelected()
-        onNodeWithText("99+", useUnmergedTree = true).assertExists()
+        val mt = onNodeWithText("MT")
+        val mc = onNodeWithText("MC")
+        mt.assertIsSelected().assertHeightIsAtLeast(48.dp)
+        mc.assertIsNotSelected().assertHeightIsAtLeast(48.dp)
+        onNode(hasText("MT") and hasText("3")).assertExists()
+        onNode(hasText("MC") and hasText("99+")).assertExists()
+        mc.performClick()
+        mc.assertIsSelected()
+        mt.assertIsNotSelected()
+        assertEquals(MeshProfile.MESHCORE, selected.value)
+        mt.performClick()
+        assertEquals(MeshProfile.MESHTASTIC, selected.value)
     }
 }

@@ -57,7 +57,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -91,8 +90,6 @@ import org.meshtastic.core.model.excludes
 import org.meshtastic.core.model.meshProfile
 import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.channel_invalid
-import org.meshtastic.core.resources.hop_histogram_title
-import org.meshtastic.core.resources.node_list_help_title
 import org.meshtastic.core.resources.node_list_no_match
 import org.meshtastic.core.resources.nodes
 import org.meshtastic.core.resources.nodes_empty_disconnected_hint
@@ -104,8 +101,6 @@ import org.meshtastic.core.resources.nodes_unheard_banner_one
 import org.meshtastic.core.resources.nodes_unheard_keep
 import org.meshtastic.core.resources.nodes_unheard_remove
 import org.meshtastic.core.resources.set_up_connection
-import org.meshtastic.core.resources.traceroutes
-import org.meshtastic.core.resources.traffic_stats
 import org.meshtastic.core.ui.component.EmptyState
 import org.meshtastic.core.ui.component.ListScrollbar
 import org.meshtastic.core.ui.component.MainAppBar
@@ -118,13 +113,9 @@ import org.meshtastic.core.ui.component.NodeItemCompact
 import org.meshtastic.core.ui.component.ScrollToTopEvent
 import org.meshtastic.core.ui.component.ShareContactDialog
 import org.meshtastic.core.ui.component.smartScrollToTop
-import org.meshtastic.core.ui.icon.BarChart
-import org.meshtastic.core.ui.icon.Chart
-import org.meshtastic.core.ui.icon.Info
 import org.meshtastic.core.ui.icon.MeshtasticIcons
 import org.meshtastic.core.ui.icon.NoDevice
 import org.meshtastic.core.ui.icon.Nodes
-import org.meshtastic.core.ui.icon.Route
 import org.meshtastic.core.ui.icon.SignalOff
 import org.meshtastic.core.ui.theme.StatusColors.StatusOrange
 import org.meshtastic.core.ui.util.LocalMeshProfile
@@ -378,30 +369,12 @@ fun NodeListScreen(
                 canNavigateUp = false,
                 onNavigateUp = {},
                 actions = {
-                    IconButton(onClick = onOpenTraceroutes) {
-                        Icon(
-                            imageVector = MeshtasticIcons.Route,
-                            contentDescription = stringResource(Res.string.traceroutes),
-                        )
-                    }
-                    IconButton(onClick = onOpenTrafficStats) {
-                        Icon(
-                            imageVector = MeshtasticIcons.Chart,
-                            contentDescription = stringResource(Res.string.traffic_stats),
-                        )
-                    }
-                    IconButton(onClick = { showHopHistogram = true }) {
-                        Icon(
-                            imageVector = MeshtasticIcons.BarChart,
-                            contentDescription = stringResource(Res.string.hop_histogram_title),
-                        )
-                    }
-                    IconButton(onClick = { showHelpSheet = true }) {
-                        Icon(
-                            imageVector = MeshtasticIcons.Info,
-                            contentDescription = stringResource(Res.string.node_list_help_title),
-                        )
-                    }
+                    NodeToolsMenu(
+                        onOpenTraceroutes,
+                        onOpenTrafficStats,
+                        onHistogram = { showHopHistogram = true },
+                        onHelp = { showHelpSheet = true },
+                    )
                 },
                 onClickChip = { navigateToNodeDetails(it.num) },
             )

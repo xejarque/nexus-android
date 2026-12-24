@@ -303,6 +303,8 @@ class SharedRadioInterfaceService(
         runIfSessionActive(session) { radioTransport?.onTextStored(id, sender) }
     }
 
+    override suspend fun runRadioCli(line: String): String? = radioTransport?.runRadioCli(line)
+
     override suspend fun runWithSessionLease(
         session: RadioSessionContext,
         block: suspend (RadioSessionLease) -> Unit,

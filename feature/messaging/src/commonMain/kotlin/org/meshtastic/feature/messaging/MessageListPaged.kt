@@ -81,6 +81,7 @@ import org.meshtastic.core.model.MeshCoreEchoes
 import org.meshtastic.core.model.MeshCoreHashNames
 import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.Message
+import org.meshtastic.core.model.MessageRoute
 import org.meshtastic.core.model.Node
 import org.meshtastic.core.model.NodeAddress
 import org.meshtastic.core.model.Reaction
@@ -141,6 +142,7 @@ internal data class MessageListPagedState(
     val searchQuery: String = "",
     val translationAvailable: Boolean = false,
     val showFullMessageTimestamps: Boolean = false,
+    val autoLoadGifs: Boolean = true,
     /** False for an archived conversation: existing reactions still render, but none can be added. */
     val canReact: Boolean = true,
     /** False for an archived conversation: its channel is gone, so nothing can be sent or resent into it. */
@@ -150,6 +152,8 @@ internal data class MessageListPagedState(
     /** Raw copies of MeshCore channel messages, matched to bridged ones by text and time. */
     val meshCoreEchoes: MeshCoreEchoes = MeshCoreEchoes.EMPTY,
     val meshCoreChannelName: String? = null,
+    /** Repeater paths reported by the radio, by packet id. */
+    val meshCoreRoutes: Map<Int, List<MessageRoute>> = emptyMap(),
 )
 
 @Composable
@@ -168,10 +172,16 @@ private fun PagedMessageStatusDialog(
             null
         }
     val acks = if (isMeshCore) message.meshCoreDeliveryAcks() else message.acks
+    val repeaters =
+        if (isMeshCore && message.fromLocal) {
+            heardRepeaters(messageRoutes(message, true, state.meshCoreRoutes[message.packetId].orEmpty(), echo))
+        } else {
+            emptyList()
+        }
     MessageStatusDialog(
         message = message,
         isDirectMessage = isDirectMessage,
-        relayNodeLabel = relayNodeLabel(message.relayNode, state.nodes, state.ourNode?.num),
+        relayNodeLabel = if (isMeshCore) null else relayNodeLabel(message.relayNode, state.nodes, state.ourNode?.num),
         resendOption = message.isStatusRetryable(isDirectMessage) && state.canSend,
         onResend = {
             onResend(message)
@@ -179,14 +189,16 @@ private fun PagedMessageStatusDialog(
         },
         onDismiss = onDismiss,
         ackSummary =
-        if (echo != null) {
+        if (repeaters.isNotEmpty()) {
+            formatHeardRepeaters(repeaters, state.meshCoreNames)
+        } else if (echo != null) {
             meshCoreDeliverySummary(echo, state.meshCoreNames)
         } else {
             acks
                 .takeIf { it.isNotEmpty() }
                 ?.let { formatAckSummary(it, if (isMeshCore) emptyList() else state.nodes, state.ourNode?.num) }
         },
-        relayCount = if (isMeshCore) echo?.copies ?: acks.size else null,
+        relayCount = if (isMeshCore) repeaters.size.takeIf { it > 0 } ?: echo?.copies ?: acks.size else null,
     )
 }
 
@@ -469,31 +481,57 @@ private fun RenderPagedChatMessageRow(
     val node = nodeMap[message.node.num] ?: message.node
     val isMeshCore = (message.meshProfile ?: LocalMeshProfile.current) == MeshProfile.MESHCORE
     val acks = if (isMeshCore) message.meshCoreDeliveryAcks() else message.acks
+    val routes = if (isMeshCore) state.meshCoreRoutes[message.packetId].orEmpty() else emptyList()
+    val repeaters =
+        if (isMeshCore && message.fromLocal) {
+            remember(message, routes, state.meshCoreEchoes, state.meshCoreChannelName) {
+                val echo =
+                    state.meshCoreChannelName
+                        ?.takeUnless { isDirectMessageConversation }
+                        ?.let { state.meshCoreEchoes.find(message.text, message.receivedTime, it) }
+                heardRepeaters(messageRoutes(message, true, routes, echo))
+            }
+        } else {
+            emptyList()
+        }
     val ackSummary =
-        remember(acks, state.nodes, ourNode.num) {
-            acks
-                .takeIf { it.isNotEmpty() }
-                ?.let { formatAckSummary(it, if (isMeshCore) emptyList() else state.nodes, ourNode.num) }
+        remember(acks, repeaters, state.nodes, state.meshCoreNames, ourNode.num) {
+            if (repeaters.isNotEmpty()) {
+                formatHeardRepeaters(repeaters, state.meshCoreNames)
+            } else {
+                acks
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { formatAckSummary(it, if (isMeshCore) emptyList() else state.nodes, ourNode.num) }
+            }
         }
 
     // Resolve an @mention token ("!<hex>" = numeric node id) back to its node for live name + tap-to-open.
     val resolveMention: (String) -> Node? =
         remember(nodeMap) { { id -> id.removePrefix("!").toLongOrNull(HEX_RADIX)?.toInt()?.let { nodeMap[it] } } }
     val resolveRelay: (Int?) -> String? =
-        remember(state.nodes, ourNode.num) { { relay -> relayNodeLabel(relay, state.nodes, ourNode.num) } }
+        remember(isMeshCore, state.nodes, ourNode.num) {
+            // A MeshCore relay byte is a key hash, which would name the wrong node if looked up as a node number.
+            { relay -> relayNodeLabel(relay, if (isMeshCore) emptyList() else state.nodes, ourNode.num) }
+        }
 
     // relay_node is the low byte of the last transmitter's node number. Show that byte both as the resolved
     // short name (when the node is known) and as hex, so the raw value stays visible either way.
+    val meshCoreRelayName =
+        routes.firstOrNull()?.relays?.lastOrNull()?.takeIf { !message.fromLocal }?.let(state.meshCoreNames::label)
     val relayName =
-        remember(message.relayNode, message.viaMqtt, state.nodes, ourNode.num) {
-            message.relayNode
-                ?.takeIf { it != 0 && !message.viaMqtt }
-                ?.let { id ->
-                    val hex = (id and RELAY_ID_MASK).toString(HEX_RADIX).uppercase().padStart(2, '0')
-                    val shortName = Node.getRelayNode(id, state.nodes, ourNode.num)?.user?.short_name
-                    if (shortName.isNullOrBlank()) "0x$hex" else "$shortName 0x$hex"
-                }
-        }
+        meshCoreRelayName
+            ?: remember(message.relayNode, message.viaMqtt, state.nodes, ourNode.num) {
+                message.relayNode
+                    ?.takeIf { it != 0 && !message.viaMqtt }
+                    ?.let { id ->
+                        val hex = (id and RELAY_ID_MASK).toString(HEX_RADIX).uppercase().padStart(2, '0')
+                        val shortName =
+                            Node.getRelayNode(id, if (isMeshCore) emptyList() else state.nodes, ourNode.num)
+                                ?.user
+                                ?.short_name
+                        if (shortName.isNullOrBlank()) "0x$hex" else "$shortName 0x$hex"
+                    }
+            }
 
     MessageItem(
         modifier = modifier,
@@ -535,6 +573,7 @@ private fun RenderPagedChatMessageRow(
         emojis = message.emojis,
         showUserName = showUserName,
         showFullMessageTimestamp = state.showFullMessageTimestamps,
+        autoLoadGifs = state.autoLoadGifs,
         sendReaction = { emoji ->
             val hasReacted =
                 message.emojis.any { reaction ->
@@ -570,6 +609,8 @@ private fun RenderPagedChatMessageRow(
         isDirectMessage = isDirectMessageConversation,
         relayName = relayName,
         ackSummary = ackSummary,
+        meshCoreRepeaterCount = repeaters.size,
+        meshCoreHops = if (message.fromLocal) null else receivedHops(routes),
         meshCoreNames = state.meshCoreNames,
         meshCoreEchoes = state.meshCoreEchoes,
         meshCoreChannelName = state.meshCoreChannelName,

@@ -31,14 +31,18 @@ import okio.ByteString.Companion.decodeHex
 import org.koin.core.annotation.Single
 import org.meshtastic.core.common.di.ApplicationCoroutineScope
 import org.meshtastic.core.common.util.nowMillis
+import org.meshtastic.core.model.CompanionConversation
 import org.meshtastic.core.model.CompanionData
+import org.meshtastic.core.model.CompanionMessage
 import org.meshtastic.core.model.CompanionProfile
 import org.meshtastic.core.model.MeshCoreIdentity
 import org.meshtastic.core.model.MeshCoreRegion
 import org.meshtastic.core.model.MeshCoreShare
+import org.meshtastic.core.model.PhoneChannelData
 import org.meshtastic.core.model.RawTunnelKind
 import org.meshtastic.core.model.RawTunnelPacket
 import org.meshtastic.core.model.encodeRawTunnelChunks
+import org.meshtastic.core.model.isMeshCoreCompanionVersion
 import org.meshtastic.core.repository.CompanionSendResult
 import org.meshtastic.core.repository.MeshCoreAdminStore
 import org.meshtastic.core.repository.MeshCoreCompanionFile
@@ -183,14 +187,49 @@ class MeshCoreCompanionRepositoryImpl(
         is CompanionEngine.Built.Refused -> reason
 
         is CompanionEngine.Built.Ok ->
-            if (dispatch(send)) CompanionSendResult.SENT else CompanionSendResult.NOT_SENT
+            when {
+                !fitsTheRadio(send.frame) -> {
+                    messageId?.let { id -> scope.launch { withEngine(Unit) { it.notSent(id) } } }
+                    CompanionSendResult.TOO_LONG
+                }
+
+                dispatch(send) -> CompanionSendResult.SENT
+
+                else -> CompanionSendResult.NOT_SENT
+            }
     }
 
-    override suspend fun receive(packet: RawTunnelPacket) {
-        if (packet.kind != RawTunnelKind.MESHCORE) return
-        val answers = withEngine(emptyList()) { it.receive(packet) }
+    /** A companion radio takes shorter raw packets than the air allows. */
+    private fun fitsTheRadio(frame: ByteString): Boolean = frame.size <= COMPANION_MAX_RAW_BYTES ||
+        !nodeRepository.myNodeInfo.value?.firmwareVersion.isMeshCoreCompanionVersion()
+
+    override suspend fun receive(packet: RawTunnelPacket): CompanionMessage? {
+        if (packet.kind != RawTunnelKind.MESHCORE) return null
+        var channelMessage: CompanionMessage? = null
+        val answers =
+            withEngine(emptyList()) { engine ->
+                val before = engine.data.messages
+                engine.receive(packet).also { channelMessage = channelChange(before, engine.data.messages) }
+            }
         answers.forEach(::dispatch)
+        return channelMessage
     }
+
+    /** The channel message one heard frame added, or the sent one it repeated. */
+    private fun channelChange(before: List<CompanionMessage>, after: List<CompanionMessage>): CompanionMessage? {
+        val previous = before.associateBy { it.id }
+        return after.lastOrNull { message ->
+            val old = previous[message.id]
+            val arrived = old == null && !message.outgoing
+            val repeated = old != null && message.outgoing && message.echoes > old.echoes
+            CompanionConversation.channelKey(message.conversation) != null && (arrived || repeated)
+        }
+    }
+
+    override suspend fun updatePhoneChannels(change: (PhoneChannelData) -> PhoneChannelData) =
+        withEngine(Unit) { engine ->
+            engine.setData { data -> data.copy(phone = change(data.phone).numbered(data.channels)) }
+        }
 
     override suspend fun setProfile(profile: CompanionProfile) {
         withEngine(Unit) { engine -> engine.setData { it.copy(profile = profile) } }
@@ -294,6 +333,7 @@ class MeshCoreCompanionRepositoryImpl(
 
     private companion object {
         const val MAX_SEQUENCE = 255
+        const val COMPANION_MAX_RAW_BYTES = 174
         const val SAVE_DELAY_MS = 1_000L
         const val ROOM_LOGIN_TIMEOUT_MS = 45_000L
         const val MICRODEGREES = 1_000_000.0

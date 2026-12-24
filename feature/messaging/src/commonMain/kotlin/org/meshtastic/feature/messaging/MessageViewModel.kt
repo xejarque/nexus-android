@@ -76,6 +76,8 @@ import org.meshtastic.core.repository.MeshNotificationManager
 import org.meshtastic.core.repository.MessagingController
 import org.meshtastic.core.repository.NodeRepository
 import org.meshtastic.core.repository.PacketRepository
+import org.meshtastic.core.repository.PhoneChannelRepository
+import org.meshtastic.core.repository.PhoneChannelsState
 import org.meshtastic.core.repository.QuickChatActionRepository
 import org.meshtastic.core.repository.RadioConfigRepository
 import org.meshtastic.core.repository.UiPrefs
@@ -133,7 +135,10 @@ class MessageViewModel(
     private val messageTranslationService: MessageTranslationService,
     private val snackbarManager: SnackbarManager,
     jenCoreRawRepository: JenCoreRawRepository,
+    phoneChannelRepository: PhoneChannelRepository,
 ) : ViewModel() {
+    val phoneChannels: StateFlow<PhoneChannelsState> = phoneChannelRepository.state
+
     private val _title = MutableStateFlow("")
     val title: StateFlow<String> = _title.asStateFlow()
 

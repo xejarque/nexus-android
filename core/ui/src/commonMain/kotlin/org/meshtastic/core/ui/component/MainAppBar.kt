@@ -49,14 +49,13 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
-import org.jetbrains.compose.resources.vectorResource
 import org.meshtastic.core.model.Node
 import org.meshtastic.core.resources.Res
-import org.meshtastic.core.resources.ic_meshtacore
 import org.meshtastic.core.resources.navigate_back
 import org.meshtastic.core.ui.icon.ArrowBack
 import org.meshtastic.core.ui.icon.MeshtasticIcons
@@ -93,9 +92,9 @@ fun MainAppBar(
                 accent.copy(alpha = EVENT_ACCENT_ALPHA).compositeOver(MaterialTheme.colorScheme.surface),
             )
         } else {
-            TopAppBarDefaults.topAppBarColors()
+            TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
         }
-    Column(modifier = modifier) {
+    Column(modifier = modifier.meshHeader()) {
         TopAppBar(
             colors = colors,
             title = {
@@ -128,9 +127,7 @@ fun MainAppBar(
                     }
                 }
             } else {
-                // The MeshtaCore logo is never swapped for event branding — the app's identity stays put. Event
-                // firmware is surfaced on the Connections screen instead (EventFirmwareCard).
-                { Icon(imageVector = vectorResource(Res.drawable.ic_meshtacore), contentDescription = null) }
+                { MeshBrand() }
             },
             actions = {
                 TopBarActions(

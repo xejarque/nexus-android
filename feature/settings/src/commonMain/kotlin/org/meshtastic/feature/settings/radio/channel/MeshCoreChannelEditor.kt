@@ -25,6 +25,8 @@ import kotlinx.coroutines.launch
 import okio.ByteString
 import org.meshtastic.core.model.MeshCoreShare
 import org.meshtastic.core.model.parseMeshCoreShare
+import org.meshtastic.core.model.util.CHANNEL_REPLACEMENT_SLOT_COUNT
+import org.meshtastic.core.model.util.freeingSlot
 import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.channel_invalid
 import org.meshtastic.core.resources.meshcore_channel_exists
@@ -38,9 +40,10 @@ internal class MeshCoreChannelEditor(
     val channels: List<ChannelSettings>,
     private val write: (List<ChannelSettings>) -> Unit,
     private val refuse: (MeshCoreChannelRefusal) -> Unit,
+    private val capacity: Int = CHANNEL_REPLACEMENT_SLOT_COUNT,
 ) {
     fun add(name: String, key: ByteString = meshCoreKeyFor(name)) {
-        when (val result = channels.adding(meshCoreChannelSettings(name, key))) {
+        when (val result = channels.adding(meshCoreChannelSettings(name, key), capacity)) {
             is MeshCoreChannelAdd.Write -> write(result.settings)
             MeshCoreChannelAdd.AlreadyOnRadio -> refuse(MeshCoreChannelRefusal.ALREADY_ON_RADIO)
             MeshCoreChannelAdd.NoFreeSlot -> refuse(MeshCoreChannelRefusal.NO_FREE_SLOT)
@@ -55,7 +58,7 @@ internal class MeshCoreChannelEditor(
 
     /** The first slot is the radio's primary channel, which cannot be removed. */
     fun remove(index: Int) {
-        if (index > 0) write(channels.filterIndexed { slot, _ -> slot != index })
+        if (index > 0) write(channels.freeingSlot(index))
     }
 }
 
@@ -68,26 +71,17 @@ internal enum class MeshCoreChannelRefusal {
 @Composable
 internal fun rememberMeshCoreChannelEditor(
     channelSet: ChannelSet,
-    write: (ChannelSet) -> Unit,
+    capacity: Int,
+    write: (List<ChannelSettings>) -> Unit,
 ): MeshCoreChannelEditor {
     val scope = rememberCoroutineScope()
     val showToast = rememberShowToastResource()
     val currentWrite by rememberUpdatedState(write)
-    return remember(channelSet) {
+    return remember(channelSet, capacity) {
         MeshCoreChannelEditor(
             channels = channelSet.settings,
-            write = { settings ->
-                // Without a LoRa config the write leaves the radio's own one alone.
-                currentWrite(
-                    channelSet
-                        .newBuilder()
-                        .also {
-                            it.settings = settings
-                            it.lora_config = null
-                        }
-                        .build(),
-                )
-            },
+            capacity = capacity,
+            write = { slots -> currentWrite(slots) },
             refuse = { refusal ->
                 val message =
                     when (refusal) {

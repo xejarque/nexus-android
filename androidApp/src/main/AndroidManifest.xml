@@ -66,6 +66,9 @@
 
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+    <!-- Lets the user install a newer release of this app from inside it; Android still asks every time -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!--
       Android 17 (API 37) Local Network Protection: targetSdk=37 apps are blocked
       from local-network access by default. Required for both NSD/mDNS device

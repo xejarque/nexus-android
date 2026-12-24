@@ -56,6 +56,7 @@ import org.meshtastic.core.prefs.store.longPrefsKey
 import org.meshtastic.core.prefs.store.stringPrefsKey
 import org.meshtastic.core.prefs.store.stringSetPrefsKey
 import org.meshtastic.core.repository.AppUpdatePrefs
+import org.meshtastic.core.repository.DEFAULT_THEME
 import org.meshtastic.core.repository.NodeFilterPrefs
 import org.meshtastic.core.repository.UiPrefs
 
@@ -75,7 +76,7 @@ class UiPrefsImpl(private val dataStore: UiDataStore, dispatchers: CoroutineDisp
     }
 
     override val theme: StateFlow<Int> =
-        dataStore.data.map { it[KEY_THEME] ?: -1 }.stateIn(scope, SharingStarted.Lazily, -1)
+        dataStore.data.map { it[KEY_THEME] ?: DEFAULT_THEME }.stateIn(scope, SharingStarted.Lazily, DEFAULT_THEME)
 
     override fun setTheme(value: Int) {
         scope.launch { dataStore.edit { it[KEY_THEME] = value } }

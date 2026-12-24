@@ -31,12 +31,13 @@ const val APP_RELEASES_PAGE = "https://github.com/xejarque/nexus-android/release
 private const val LATEST_RELEASE_URL = "https://api.github.com/repos/xejarque/nexus-android/releases/latest"
 
 /** A published release: its version (`2.8.524`) and the page that has its APKs. */
-data class AppRelease(val version: String, val pageUrl: String)
+data class AppRelease(val version: String, val pageUrl: String, val files: List<AppUpdateFile> = emptyList())
 
 @Serializable
 private data class GitHubRelease(
     @SerialName("tag_name") val tagName: String = "",
     @SerialName("html_url") val htmlUrl: String = "",
+    val assets: List<GitHubAsset> = emptyList(),
 )
 
 private val releaseJson = Json { ignoreUnknownKeys = true }
@@ -73,7 +74,8 @@ fun isNewerAppVersion(candidate: String, installed: String): Boolean {
 fun parseAppRelease(body: String): AppRelease? {
     val release = runCatching { releaseJson.decodeFromString<GitHubRelease>(body) }.getOrNull()
     val version = release?.let { VERSION.find(it.tagName)?.value } ?: return null
-    return AppRelease(version, release.htmlUrl.takeIf { it.startsWith("$APP_RELEASES_PAGE/") } ?: APP_RELEASES_PAGE)
+    val page = release.htmlUrl.takeIf { it.startsWith("$APP_RELEASES_PAGE/") } ?: APP_RELEASES_PAGE
+    return AppRelease(version, page, release.assets.mapNotNull(GitHubAsset::toUpdateFile))
 }
 
 /** Asks GitHub for Jentastic's newest published release. Called only when the user turned the check on or asked. */
@@ -90,4 +92,8 @@ class AppUpdateService(private val client: HttpClient) {
         } catch (_: Exception) {
             null
         }
+
+    /** Streams [file] into [write]; see [downloadUpdate]. */
+    suspend fun download(file: AppUpdateFile, write: suspend (ByteArray, Int) -> Unit): Boolean =
+        client.downloadUpdate(file, write)
 }

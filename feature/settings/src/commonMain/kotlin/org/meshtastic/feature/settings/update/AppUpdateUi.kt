@@ -18,7 +18,7 @@ package org.meshtastic.feature.settings.update
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -43,6 +43,8 @@ import org.meshtastic.core.resources.app_update_setting
 import org.meshtastic.core.resources.app_update_setting_summary
 import org.meshtastic.core.resources.app_update_skip
 import org.meshtastic.core.resources.app_update_up_to_date
+import org.meshtastic.core.resources.mc_update_now
+import org.meshtastic.core.resources.mc_update_row
 import org.meshtastic.core.ui.component.ListItem
 import org.meshtastic.core.ui.component.MeshtasticDialog
 import org.meshtastic.core.ui.component.SwitchPreference
@@ -52,13 +54,16 @@ import org.meshtastic.core.ui.component.SwitchPreference
  * the check is on, the note that a newer release exists. Nothing is fetched before the question is answered with yes.
  */
 @Composable
-fun AppUpdatePrompt(viewModel: AppUpdateViewModel = koinViewModel()) {
+fun AppUpdatePrompt(installer: AppUpdateInstaller? = null, viewModel: AppUpdateViewModel = koinViewModel()) {
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val offer by viewModel.offer.collectAsStateWithLifecycle()
+    val install by viewModel.install.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     val stored = prefs ?: return
 
-    LaunchedEffect(stored.enabled) { if (stored.enabled) viewModel.checkIfDue() }
+    SideEffect(stored.enabled) { if (stored.enabled) viewModel.checkIfDue() }
+
+    AppUpdateInstallDialog(install, onAsk = viewModel::askOnce, onCancel = viewModel::cancelInstall)
 
     val release = offer
     if (!stored.asked) {
@@ -77,26 +82,45 @@ fun AppUpdatePrompt(viewModel: AppUpdateViewModel = koinViewModel()) {
             message = stringResource(Res.string.app_update_available_text, viewModel.installedVersion),
             onDismiss = viewModel::dismissOffer,
             choices =
-            mapOf(
-                stringResource(Res.string.app_update_open) to
-                    {
-                        uriHandler.openUri(release.pageUrl)
-                        viewModel.dismissOffer()
-                    },
-                stringResource(Res.string.app_update_later) to viewModel::dismissOffer,
-                stringResource(Res.string.app_update_skip) to viewModel::skipOffer,
-            ),
+            updateNowChoice(installer.takeIf { viewModel.canInstall(release, it) }) {
+                viewModel.dismissOffer()
+                viewModel.install(release, it)
+            } +
+                mapOf(
+                    stringResource(Res.string.app_update_open) to
+                        {
+                            uriHandler.openUri(release.pageUrl)
+                            viewModel.dismissOffer()
+                        },
+                    stringResource(Res.string.app_update_later) to viewModel::dismissOffer,
+                    stringResource(Res.string.app_update_skip) to viewModel::skipOffer,
+                ),
         )
     }
 }
 
+/** "Download and install", when there is an [installer] that can take the release. */
+@Composable
+private fun updateNowChoice(
+    installer: AppUpdateInstaller?,
+    onInstall: (AppUpdateInstaller) -> Unit,
+): Map<String, () -> Unit> =
+    if (installer == null) emptyMap() else mapOf(stringResource(Res.string.mc_update_now) to { onInstall(installer) })
+
 /** The settings rows: the automatic check's switch, and a check on demand that shows what it found. */
 @Composable
-fun AppUpdateSetting(modifier: Modifier = Modifier, viewModel: AppUpdateViewModel = koinViewModel()) {
+fun AppUpdateSetting(
+    modifier: Modifier = Modifier,
+    installer: AppUpdateInstaller? = null,
+    viewModel: AppUpdateViewModel = koinViewModel(),
+) {
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val result by viewModel.result.collectAsStateWithLifecycle()
+    val install by viewModel.install.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     val found = (result as? AppUpdateResult.Available)?.release
+    val installable = found != null && viewModel.canInstall(found, installer)
+    AppUpdateInstallDialog(install, onAsk = viewModel::askOnce, onCancel = viewModel::cancelInstall)
 
     Column(modifier = modifier) {
         SwitchPreference(
@@ -120,10 +144,19 @@ fun AppUpdateSetting(modifier: Modifier = Modifier, viewModel: AppUpdateViewMode
                 AppUpdateResult.Failed -> stringResource(Res.string.app_update_failed)
 
                 is AppUpdateResult.Available ->
-                    stringResource(Res.string.app_update_row_available, found?.version.orEmpty())
+                    stringResource(
+                        if (installable) Res.string.mc_update_row else Res.string.app_update_row_available,
+                        found?.version.orEmpty(),
+                    )
             },
             enabled = result != AppUpdateResult.Checking,
-            onClick = { if (found != null) uriHandler.openUri(found.pageUrl) else viewModel.checkNow() },
+            onClick = {
+                when {
+                    found == null -> viewModel.checkNow()
+                    installable && installer != null -> viewModel.install(found, installer)
+                    else -> uriHandler.openUri(found.pageUrl)
+                }
+            },
         )
     }
 }

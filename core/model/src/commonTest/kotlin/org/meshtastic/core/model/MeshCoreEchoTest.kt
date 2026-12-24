@@ -30,7 +30,7 @@ class MeshCoreEchoTest {
     /** A GRP_TXT sealed the MeshCore way with the app's AES and HMAC, which [MeshCoreGroupTextTest] checks. */
     private fun groupFrame(text: String, header: String, path: String): ByteString {
         val plain = Buffer().writeIntLe(TIMESTAMP).writeByte(0).writeUtf8(text).readByteArray()
-        val cipher = Aes128.encryptEcb(channel.key.toByteArray(), plain)!!.toByteString()
+        val cipher = Aes.encryptEcb(channel.key.toByteArray(), plain)!!.toByteString()
         val mac = cipher.hmacSha256(channel.key.toByteArray().copyOf(32).toByteString()).substring(0, 2)
         val payload = Buffer().writeByte(channel.hash).write(mac).write(cipher).readByteString()
         return Buffer().write((header + path).decodeHex()).write(payload).readByteString()

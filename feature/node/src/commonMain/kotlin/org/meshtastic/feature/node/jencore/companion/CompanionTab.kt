@@ -134,7 +134,7 @@ internal fun CompanionTab(
         when (tab) {
             CHATS -> {
                 if (data.profile.name.isBlank()) NameNeededCard(onOpenMe = { tab = ME })
-                ChatList(data = data, onOpen = viewModel::openConversation)
+                ChatList(data = data, viewModel = viewModel)
             }
 
             CHANNELS -> ChannelList(data = data, viewModel = viewModel)
@@ -176,10 +176,13 @@ private fun CompanionTabs(tab: Int, unread: Int, onSelect: (Int) -> Unit) {
 }
 
 /** One line per conversation, newest first, favourites on top. */
+@Suppress("ViewModelForwarding")
 @Composable
-private fun ChatList(data: CompanionData, onOpen: (String) -> Unit) {
-    val rows = remember(data) { chatRows(data) }
-    if (rows.isEmpty()) {
+private fun ChatList(data: CompanionData, viewModel: CompanionViewModel) {
+    val heard by viewModel.heard.collectAsStateWithLifecycle()
+    val rooms = remember(data, heard) { roomEntries(data, heard) }
+    val rows = remember(data, rooms) { chatRows(data).withoutRooms(rooms) }
+    if (rows.isEmpty() && rooms.isEmpty()) {
         Text(
             text = stringResource(Res.string.companion_no_chats),
             modifier = Modifier.padding(24.dp),
@@ -192,7 +195,10 @@ private fun ChatList(data: CompanionData, onOpen: (String) -> Unit) {
         modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        items(rows, key = { it.conversation }) { row -> ChatRow(row = row, onClick = { onOpen(row.conversation) }) }
+        item { RoomList(viewModel = viewModel, onOpen = viewModel::openConversation) }
+        items(rows, key = { it.conversation }) { row ->
+            ChatRow(row = row, onClick = { viewModel.openConversation(row.conversation) })
+        }
     }
 }
 

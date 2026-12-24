@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 @file:Suppress("MatchingDeclarationName")
 
 package org.meshtastic.core.ui.theme
@@ -120,16 +137,19 @@ val unspecified_scheme = ColorFamily(Color.Unspecified, Color.Unspecified, Color
 fun AppTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
+    themeMode: Int? = null,
     content:
     @Composable()
     () -> Unit,
 ) {
+    val style = MeshStyle.forMode(themeMode)
+    val fallback = if (darkTheme) darkScheme else lightScheme
     val colorScheme =
-        if (dynamicColor) {
-            dynamicColorScheme(darkTheme)
-        } else {
-            null
-        } ?: if (darkTheme) darkScheme else lightScheme
+        when {
+            style != null -> style.colors
+            dynamicColor -> dynamicColorScheme(darkTheme) ?: fallback
+            else -> fallback
+        }
 
     // When a device is on event firmware (and the event theme isn't opted out), swap the whole typescale to the event
     // typeface. Null everywhere else (desktop, F-Droid, non-event, opted out) → default typography.
@@ -155,7 +175,7 @@ fun AppTheme(
     }
 
     MaterialExpressiveTheme(colorScheme = colorScheme, typography = typography, motionScheme = expressive()) {
-        content()
+        ProvideMeshStyle(themeMode, content)
     }
 }
 
@@ -171,5 +191,5 @@ const val MODE_DARK = 2
 fun isDarkTheme(themePref: Int): Boolean = when (themePref) {
     MODE_LIGHT -> false
     MODE_DARK -> true
-    else -> isSystemInDarkTheme()
+    else -> MeshStyle.forMode(themePref)?.dark ?: isSystemInDarkTheme()
 }

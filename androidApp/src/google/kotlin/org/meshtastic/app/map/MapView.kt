@@ -214,6 +214,7 @@ import org.meshtastic.core.resources.speed_mph
 import org.meshtastic.core.resources.timestamp
 import org.meshtastic.core.resources.track_point
 import org.meshtastic.core.resources.unknown
+import org.meshtastic.core.ui.component.MeshProfileSelectorMapClearance
 import org.meshtastic.core.ui.component.NodeChip
 import org.meshtastic.core.ui.component.Quality
 import org.meshtastic.core.ui.icon.Layers
@@ -720,8 +721,10 @@ fun MapView(
     }
 
     if (mode is GoogleMapMode.Traceroute) {
-        LaunchedEffect(mode.overlay, tracerouteForwardPoints, tracerouteReturnPoints) {
-            if (mode.overlay == null || hasCentered) return@LaunchedEffect
+        // The fit is sized to the map. With the points known at once, as for a message route, it would otherwise run
+        // before the first layout, fail and never be tried again.
+        LaunchedEffect(mode.overlay, tracerouteForwardPoints, tracerouteReturnPoints, isMapLoaded, mapSize) {
+            if (mode.overlay == null || hasCentered || !isMapLoaded || mapSize == IntSize.Zero) return@LaunchedEffect
             val allPoints = (tracerouteForwardPoints + tracerouteReturnPoints).distinct()
             if (allPoints.isNotEmpty()) {
                 hasCentered =
@@ -1068,7 +1071,10 @@ fun MapView(
         // Box-authoring affordance: instruct the user to tap two corners, with a cancel that re-opens the editor.
         boxAuthoringDraft?.let { draft ->
             Card(
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp).padding(horizontal = 16.dp),
+                modifier =
+                Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = MeshProfileSelectorMapClearance)
+                    .padding(horizontal = 16.dp),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -1161,7 +1167,11 @@ fun MapView(
             )
         }
 
-        if (mode is GoogleMapMode.Main) SignalSurveyCellInfo(modifier = Modifier.align(Alignment.BottomStart))
+        if (mode is GoogleMapMode.Main) {
+            SignalSurveyCellInfo(
+                modifier = Modifier.align(Alignment.BottomStart).padding(bottom = MeshProfileSelectorMapClearance),
+            )
+        }
 
         MapControlsOverlay(
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp),

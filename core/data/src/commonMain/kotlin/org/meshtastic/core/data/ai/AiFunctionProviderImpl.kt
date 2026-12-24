@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeout
 import org.koin.core.annotation.Single
 import org.meshtastic.core.model.ConnectionState
+import org.meshtastic.core.model.ContactKey
 import org.meshtastic.core.model.NodeAddress
 import org.meshtastic.core.model.effectiveLongName
 import org.meshtastic.core.model.util.TimeConstants
@@ -402,7 +403,7 @@ class AiFunctionProviderImpl(
                 val isBroadcast = lastPacket.to == NodeAddress.ID_BROADCAST
                 val displayName =
                     if (isBroadcast) {
-                        val channelIndex = contactKey.firstOrNull()?.digitToIntOrNull() ?: 0
+                        val channelIndex = ContactKey(contactKey).channel
                         channelSet.settings.getOrNull(channelIndex)?.name?.ifBlank { "Channel $channelIndex" }
                             ?: "Channel $channelIndex"
                     } else {

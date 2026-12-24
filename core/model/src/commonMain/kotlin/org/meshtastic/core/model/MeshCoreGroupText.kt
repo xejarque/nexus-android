@@ -114,9 +114,9 @@ fun decodeMeshCoreGroupText(
     payload: ByteString,
     channels: List<MeshCoreChannel> = MESHCORE_KNOWN_CHANNELS,
 ): MeshCoreGroupText? {
-    if (payload.size < HEADER_SIZE + Aes128.BLOCK_SIZE) return null
+    if (payload.size < HEADER_SIZE + Aes.BLOCK_SIZE) return null
     val cipher = payload.substring(HEADER_SIZE)
-    if (cipher.size % Aes128.BLOCK_SIZE != 0) return null
+    if (cipher.size % Aes.BLOCK_SIZE != 0) return null
     val channelHash = payload[0].toInt() and BYTE_MASK
     val mac = payload.substring(1, HEADER_SIZE)
     return channels
@@ -126,7 +126,7 @@ fun decodeMeshCoreGroupText(
         .filter { cipher.hmacSha256(it.key.toByteArray().copyOf(2 * KEY_SIZE).toByteString()).startsWith(mac) }
         .firstNotNullOfOrNull { channel ->
             // AES-128 takes the first 16 bytes of the secret.
-            Aes128.decryptEcb(channel.key.toByteArray().copyOf(KEY_SIZE), cipher.toByteArray())?.let {
+            Aes.decryptEcb(channel.key.toByteArray().copyOf(KEY_SIZE), cipher.toByteArray())?.let {
                 plainToGroupText(channel.name, it)
             }
         }

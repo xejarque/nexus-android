@@ -33,14 +33,14 @@ class MeshCoreGroupTextTest {
         val key = "000102030405060708090a0b0c0d0e0f".decodeHex().toByteArray()
         val cipher = "69c4e0d86a7b0430d8cdb78070b4c55a".decodeHex().toByteArray()
 
-        assertEquals("00112233445566778899aabbccddeeff", Aes128.decryptEcb(key, cipher)?.toByteString()?.hex())
+        assertEquals("00112233445566778899aabbccddeeff", Aes.decryptEcb(key, cipher)?.toByteString()?.hex())
     }
 
     @Test
     fun `AES refuses a wrong key size or a partial block`() {
-        assertNull(Aes128.decryptEcb(ByteArray(15), ByteArray(16)))
-        assertNull(Aes128.decryptEcb(ByteArray(16), ByteArray(17)))
-        assertNull(Aes128.decryptEcb(ByteArray(16), ByteArray(0)))
+        assertNull(Aes.decryptEcb(ByteArray(15), ByteArray(16)))
+        assertNull(Aes.decryptEcb(ByteArray(16), ByteArray(17)))
+        assertNull(Aes.decryptEcb(ByteArray(16), ByteArray(0)))
     }
 
     @Test

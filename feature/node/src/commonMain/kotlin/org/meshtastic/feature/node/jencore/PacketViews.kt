@@ -22,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -104,7 +105,6 @@ internal fun JenCorePacketRow.toText(names: MeshCoreHashNames): String = toNode?
 private const val DESTINATION_CHARS = 8
 private const val HEX_RADIX = 16
 
-@Composable
 internal fun protocolShort(source: PacketSource): String = when (source) {
     PacketSource.MESHTASTIC -> "MT"
     PacketSource.MESHCORE -> "MC"
@@ -213,48 +213,59 @@ private fun columnTitle(column: PacketColumn): String = stringResource(
 
 /** A sortable table: tap a header to sort by it, again to flip the order. Scrolls sideways on narrow screens. */
 @Composable
-internal fun PacketTable(rows: List<JenCorePacketRow>, names: MeshCoreHashNames, onOpen: (JenCorePacketRow) -> Unit) {
+internal fun PacketTable(
+    rows: List<JenCorePacketRow>,
+    names: MeshCoreHashNames,
+    controls: @Composable () -> Unit,
+    onOpen: (JenCorePacketRow) -> Unit,
+) {
     var column by remember { mutableStateOf(PacketColumn.TIME) }
     var descending by remember { mutableStateOf(true) }
     val sorted = remember(rows, column, descending) { rows.sortedBy(column, descending) }
     val scroll = rememberScrollState()
-    Column(modifier = Modifier.fillMaxSize().horizontalScroll(scroll)) {
-        Row(modifier = Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 6.dp)) {
-            PacketColumn.entries.forEach { c ->
-                val arrow = if (c == column) (if (descending) " ▼" else " ▲") else ""
-                Cell(
-                    text = columnTitle(c) + arrow,
-                    width = c.width.dp,
-                    bold = true,
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        item { controls() }
+        item {
+            Box(Modifier.horizontalScroll(scroll)) {
+                Row(
                     modifier =
-                    Modifier.clickable {
-                        if (c == column) descending = !descending else column = c
-                    },
-                )
+                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(vertical = 6.dp),
+                ) {
+                    PacketColumn.entries.forEach { c ->
+                        val arrow = if (c == column) (if (descending) " ▼" else " ▲") else ""
+                        Cell(
+                            text = columnTitle(c) + arrow,
+                            width = c.width.dp,
+                            bold = true,
+                            modifier =
+                            Modifier.clickable {
+                                if (c == column) descending = !descending else column = c
+                            },
+                        )
+                    }
+                }
             }
         }
-        LazyColumn(modifier = Modifier.width(PacketColumn.entries.sumOf { it.width }.dp + 8.dp)) {
-            items(sorted, key = { it.key }) { row ->
-                Row(modifier = Modifier.clickable { onOpen(row) }.padding(vertical = 3.dp)) {
-                    Cell(DateFormatter.formatTime(row.time), PacketColumn.TIME.width.dp)
-                    Cell(protocolShort(row.source), PacketColumn.PROTO.width.dp)
-                    Cell(row.typeLabel ?: "?", PacketColumn.TYPE.width.dp, bold = true)
-                    Cell(row.fromText(names), PacketColumn.FROM.width.dp)
-                    Cell(row.toText(names), PacketColumn.TO.width.dp)
-                    Cell(row.hopCount?.toString() ?: "–", PacketColumn.HOPS.width.dp)
-                    Cell(row.rssi?.toString() ?: "–", PacketColumn.RSSI.width.dp)
-                    Cell(row.snr?.let { MetricFormatter.snr(it) } ?: "–", PacketColumn.SNR.width.dp)
-                    Cell(
-                        row.frequencyError?.let { MetricFormatter.frequencyError(it) } ?: "–",
-                        PacketColumn.FREQ_ERR.width.dp,
-                    )
-                    Cell(row.codingRate?.let { "4/${it + CODING_RATE_OFFSET}" } ?: "–", PacketColumn.CR.width.dp)
-                    Cell(RxSfTier.of(row.sfTier)?.compactLabel ?: "–", PacketColumn.SF.width.dp)
-                    Cell(row.hashSize?.toString() ?: "–", PacketColumn.HASH.width.dp)
-                    Cell(row.frameSize?.toString() ?: "–", PacketColumn.SIZE.width.dp)
-                }
-                HorizontalDivider()
+        items(sorted, key = { it.key }) { row ->
+            Row(modifier = Modifier.horizontalScroll(scroll).clickable { onOpen(row) }.padding(vertical = 3.dp)) {
+                Cell(DateFormatter.formatTime(row.time), PacketColumn.TIME.width.dp)
+                Cell(protocolShort(row.source), PacketColumn.PROTO.width.dp)
+                Cell(row.typeLabel ?: "?", PacketColumn.TYPE.width.dp, bold = true)
+                Cell(row.fromText(names), PacketColumn.FROM.width.dp)
+                Cell(row.toText(names), PacketColumn.TO.width.dp)
+                Cell(row.hopCount?.toString() ?: "–", PacketColumn.HOPS.width.dp)
+                Cell(row.rssi?.toString() ?: "–", PacketColumn.RSSI.width.dp)
+                Cell(row.snr?.let { MetricFormatter.snr(it) } ?: "–", PacketColumn.SNR.width.dp)
+                Cell(
+                    row.frequencyError?.let { MetricFormatter.frequencyError(it) } ?: "–",
+                    PacketColumn.FREQ_ERR.width.dp,
+                )
+                Cell(row.codingRate?.let { "4/${it + CODING_RATE_OFFSET}" } ?: "–", PacketColumn.CR.width.dp)
+                Cell(RxSfTier.of(row.sfTier)?.compactLabel ?: "–", PacketColumn.SF.width.dp)
+                Cell(row.hashSize?.toString() ?: "–", PacketColumn.HASH.width.dp)
+                Cell(row.frameSize?.toString() ?: "–", PacketColumn.SIZE.width.dp)
             }
+            HorizontalDivider()
         }
     }
 }
@@ -274,7 +285,7 @@ private fun Cell(text: String, width: Dp, modifier: Modifier = Modifier, bold: B
 
 /** Every field of [row]; tapping one with bytes lights them up in the hex dump below. */
 @Composable
-internal fun PacketDetailDialog(row: JenCorePacketRow, onDismiss: () -> Unit) {
+internal fun PacketDetailDialog(row: JenCorePacketRow, names: MeshCoreHashNames, onDismiss: () -> Unit) {
     val fields = remember(row) { packetFields(row) }
     val bytes = remember(row) { row.frameBytes() }
     var selected by remember(row) { mutableStateOf<PacketField?>(null) }
@@ -286,6 +297,7 @@ internal fun PacketDetailDialog(row: JenCorePacketRow, onDismiss: () -> Unit) {
                 modifier = Modifier.heightIn(max = DIALOG_LIST_HEIGHT.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                PacketRoute(row = row, names = names)
                 Text(stringResource(Res.string.packets_fields), style = MaterialTheme.typography.labelLarge)
                 fields.forEach { field ->
                     FieldLine(

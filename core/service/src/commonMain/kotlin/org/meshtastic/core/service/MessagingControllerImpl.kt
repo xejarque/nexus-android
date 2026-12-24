@@ -28,6 +28,7 @@ import org.meshtastic.core.model.NodeAddress
 import org.meshtastic.core.model.Reaction
 import org.meshtastic.core.repository.CommandSender
 import org.meshtastic.core.repository.DataPair
+import org.meshtastic.core.repository.MeshCoreTapbacks
 import org.meshtastic.core.repository.MeshDataHandler
 import org.meshtastic.core.repository.MessagingController
 import org.meshtastic.core.repository.NodeManager
@@ -52,6 +53,7 @@ internal class MessagingControllerImpl(
     private val dataHandler: Lazy<MeshDataHandler>,
     private val analytics: PlatformAnalytics,
     private val packetRepository: Lazy<PacketRepository>,
+    private val meshCoreTapbacks: MeshCoreTapbacks,
 ) : MessagingController {
 
     private val myNodeNum: Int
@@ -80,15 +82,17 @@ internal class MessagingControllerImpl(
         }
         val channel = parsedKey.channel
         val destId = parsedKey.addressString
+        // MeshCore has no reaction packet: it goes as a text in the form other MeshCore apps read.
+        val meshCoreText = meshCoreTapbacks.reactionText(emoji, replyId, contactKey)
         val dataPacket =
             DataPacket(
                 to = destId,
                 dataType = PortNum.TEXT_MESSAGE_APP.value,
-                bytes = emoji.encodeToByteArray().toByteString(),
+                bytes = (meshCoreText ?: emoji).encodeToByteArray().toByteString(),
                 channel = channel,
-                replyId = replyId,
+                replyId = replyId.takeIf { meshCoreText == null },
                 wantAck = true,
-                emoji = EMOJI_INDICATOR,
+                emoji = if (meshCoreText == null) EMOJI_INDICATOR else 0,
             )
                 .apply { from = nodeManager.getMyId().takeIf { it.isNotEmpty() } ?: NodeAddress.ID_LOCAL }
         commandSender.sendData(dataPacket)

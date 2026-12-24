@@ -608,15 +608,18 @@ JenCore tab → **Packets**.
 
 - **The app can ask GitHub whether a newer Jentastic exists.** It is off until you say yes: the first start after
   installing 2.8.524 asks once, **Turn on** or **No thanks**. Nothing is fetched before that answer.
-- **When it is on**, the app asks `api.github.com` for the newest release of `derpyspike/nexus-android` at most once
+- **When it is on**, the app asks `api.github.com` for the newest release of `xejarque/nexus-android` at most once
   a day, when the app is opened. GitHub sees the IP address and the app version, as with any web request; nothing
   else is sent. A failed request is tried again at the next start.
-- **When a newer version exists**, a popup offers **Open download page** (the release page in the browser), **Later**
-  (asks again after the next daily check) and **Skip this version** (stays quiet until a release after that one).
-  The app never downloads or installs an APK itself.
+- **When a newer version exists**, a popup offers **Download and install**, **Open download page** (the release page in
+  the browser), **Later** (asks again after the next daily check) and **Skip this version** (stays quiet until a release
+  after that one).
+- **Download and install** fetches the APK for the phone's ABI, checks its size and SHA-256 and hands it to Android,
+  which asks before installing. It needs a release build whose key matches; debug builds and flavors without a published
+  APK only get the download page.
 - **Settings → App settings** has **Check for updates automatically** (the same switch) and **Check for updates
-  now**, which works with the switch off too and shows the result in its row; a newer version there opens the
-  download page on tap, also when it was skipped.
+  now**, which works with the switch off too and shows the result in its row; tapping a newer version there installs it,
+  or opens the download page, also when it was skipped.
 
 #### Meshtastic and MeshCore sub tabs (2.8.525)
 

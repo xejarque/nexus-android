@@ -188,6 +188,7 @@ class RadioControllerImplTest {
             radioConfigRepository = radioConfigRepository,
             scope = scope.asServiceScope(),
             deviceAddressChangeHook = { onDeviceAddressChanged?.invoke() },
+            meshCoreTapbacks = org.meshtastic.core.repository.MeshCoreTapbacks.None,
         )
     }
 

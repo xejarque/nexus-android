@@ -39,10 +39,11 @@ import org.meshtastic.core.ble.MeshCoreBle
 import org.meshtastic.core.ble.MeshtasticRadioProfile
 import org.meshtastic.core.common.util.crc32
 import org.meshtastic.core.common.util.nowSeconds
-import org.meshtastic.core.model.MESH_CORE_COMPANION_VERSION_PREFIX
 import org.meshtastic.core.model.MeshCoreChannel
 import org.meshtastic.core.model.NodeAddress
+import org.meshtastic.core.model.meshCoreCompanionVersion
 import org.meshtastic.core.repository.HandshakeConstants
+import org.meshtastic.proto.AdminMessage
 import org.meshtastic.proto.ChannelSettings
 import org.meshtastic.proto.Config
 import org.meshtastic.proto.Data
@@ -73,6 +74,7 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
     private val heardFrames = Channel<ByteArray>(HEARD_BUFFER, BufferOverflow.DROP_OLDEST)
     private val heardWaiting = Channel<Unit>(Channel.CONFLATED)
     private val heardPackets = MeshCoreHeardPackets()
+    private val rawTunnel = MeshCoreRawTunnel()
     private val storage = atomic<PendingStorage?>(null)
     private val wire = Mutex()
     private val codec = MeshCoreCompanionCodec
@@ -83,6 +85,7 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
     private var self: MeshCoreCompanionCodec.Peer? = null
     private var contactsReady = false
     private var lastSendTimestamp = 0
+    private var cliTag = 0
 
     private class PendingStorage(val packetId: Int, val sender: Int, val stored: CompletableDeferred<Unit>)
 
@@ -141,6 +144,26 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
         storage.value?.takeIf { it.packetId == id && it.sender == sender }?.stored?.complete(Unit)
     }
 
+    /** Runs a line of the radio's own CLI; null when the radio has none, refused it or did not answer in time. */
+    suspend fun runCli(line: String): String? = wire.withLock {
+        val bytes = line.encodeUtf8().size
+        if (!contactsReady || bytes !in 1..codec.MAX_CLI_LINE_BYTES - CLI_TAG_BYTES) return@withLock null
+        cliTag++
+        write(codec.runCli(cliTag, line))
+        withTimeoutOrNull(CLI_TIMEOUT) { readCliReply(cliTag) }
+    }
+
+    /** Replies to commands that were given up on are skipped. */
+    private suspend fun readCliReply(tag: Int): String? {
+        var reply: String? = null
+        do {
+            val frame = responses.receive()
+            val code = frame[0].toInt()
+            if (code == codec.CLI_REPLY) reply = codec.cliReply(frame, tag)
+        } while (reply == null && code != codec.ERROR)
+        return reply
+    }
+
     private suspend fun write(frame: ByteArray) = service.write(rx, frame, BleWriteType.WITH_RESPONSE)
 
     private suspend fun read(vararg accepted: Int): ByteArray = checkNotNull(
@@ -197,7 +220,8 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
                     it.metadata =
                         DeviceMetadata.Builder()
                             .also { meta ->
-                                meta.firmware_version = MESH_CORE_COMPANION_VERSION_PREFIX + device.firmwareVersion
+                                meta.firmware_version =
+                                    meshCoreCompanionVersion(device.firmwareVersion, device.channelCount)
                             }
                             .build()
                 }
@@ -276,11 +300,15 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
 
     /** Takes in the packets the radio logged, in order. Every caller holds [wire]. */
     private suspend fun drainHeard(emit: suspend (FromRadio) -> Unit) {
-        generateSequence { heardFrames.tryReceive().getOrNull() }
-            .mapNotNull { codec.heard(it) }
-            .mapNotNull { heardPackets.heard(it) }
-            .toList()
-            .forEach { emitRoute(it, emit) }
+        val frames = generateSequence { heardFrames.tryReceive().getOrNull() }.toList()
+        self?.let { own -> frames.forEach { emitTunnelPackets(it, own.num, emit) } }
+        frames.mapNotNull { codec.heard(it) }.mapNotNull { heardPackets.heard(it) }.forEach { emitRoute(it, emit) }
+    }
+
+    private suspend fun emitTunnelPackets(frame: ByteArray, ownNum: Int, emit: suspend (FromRadio) -> Unit) {
+        rawTunnel.heard(frame, ownNum, nowSeconds.toInt()).forEach { packet ->
+            emit(FromRadio.Builder().also { it.packet = packet }.build())
+        }
     }
 
     /** Hands a route to the app as a private-port packet of our own node, so the packet log keeps it. */
@@ -323,10 +351,21 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
         }
     }
 
+    @Suppress("ReturnCount")
     private suspend fun sendPacket(packet: MeshPacket, emit: suspend (FromRadio) -> Unit) {
         drainHeard(emit) // What was heard before this send cannot be a repeat of it.
+        val encrypted = packet.encrypted
+        if (encrypted != null) {
+            // A radio older than the command answers with an error; the frame is lost either way.
+            rawTunnel.command(encrypted)?.let { request(it, codec.OK, codec.ERROR) }
+            return
+        }
         val decoded = packet.decoded
         val own = self
+        if (contactsReady && own != null && decoded?.portnum == PortNum.ADMIN_APP && packet.to == own.num) {
+            administer(packet, decoded, emit)
+            return
+        }
         if (!contactsReady || own == null || decoded?.portnum != PortNum.TEXT_MESSAGE_APP || decoded.emoji != 0) {
             emit(routing(packet, Routing.Error.BAD_REQUEST))
             return
@@ -354,6 +393,40 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
         } else {
             sendDirectPacket(packet, timestamp, payload, emit)
         }
+    }
+
+    /** The only administration a companion radio gets is its channel slots. */
+    private suspend fun administer(packet: MeshPacket, data: Data, emit: suspend (FromRadio) -> Unit) {
+        val admin = AdminMessage.ADAPTER.decode(data.payload)
+        val isTransactionMark = admin.begin_edit_settings == true || admin.commit_edit_settings == true
+        val done = isTransactionMark || admin.set_channel?.let { writeChannel(it) } == true
+        emit(queueStatus(packet.id))
+        emit(routing(packet, if (done) Routing.Error.NONE else Routing.Error.BAD_REQUEST))
+    }
+
+    @Suppress("ReturnCount")
+    private suspend fun writeChannel(channel: RadioChannel): Boolean {
+        val name = channel.settings?.name.orEmpty()
+        val secret = channel.settings?.psk ?: ByteString.EMPTY
+        val frees = channel.role == RadioChannel.Role.DISABLED || name.isEmpty()
+        val meshCoreName =
+            when {
+                frees -> ""
+
+                name.startsWith(MESHCORE_PREFIX) -> name.removePrefix(MESHCORE_PREFIX)
+
+                name.startsWith(MESHTASTIC_ON_COMPANION_PREFIX) -> name
+
+                // A Meshtastic channel is added on the radio itself.
+                else -> return false
+            }
+        val key = if (frees) ByteArray(SECRET_SIZE_BYTES).toByteString() else secret
+        if (key.size != SECRET_SIZE_BYTES || meshCoreName.encodeUtf8().size > MAX_CHANNEL_NAME_BYTES) return false
+        val accepted = request(codec.setChannel(channel.index, meshCoreName, key), codec.OK, codec.ERROR)
+        if (accepted[0].toInt() != codec.OK) return false
+        val group = MeshCoreCompanionCodec.Group(channel.index, meshCoreName, key)
+        if (meshCoreName.isEmpty()) groups.remove(channel.index) else groups[channel.index] = group
+        return true
     }
 
     private suspend fun sendDirectPacket(
@@ -644,8 +717,16 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
         .build()
 
     private companion object {
+        val CLI_TIMEOUT = 8.seconds
+        const val CLI_TAG_BYTES = 3
         const val UNKNOWN_MT = 0x4D430002
         const val UNKNOWN_MC = 0x4D430001
         const val HEARD_BUFFER = 64
+        const val MESHCORE_PREFIX = "MC:"
+        const val MESHTASTIC_ON_COMPANION_PREFIX = "#mt-"
+        const val SECRET_SIZE_BYTES = 16
+
+        /** The name field is 32 bytes, the last one the terminator. */
+        const val MAX_CHANNEL_NAME_BYTES = 31
     }
 }

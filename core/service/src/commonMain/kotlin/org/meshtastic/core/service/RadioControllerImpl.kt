@@ -41,6 +41,7 @@ import org.meshtastic.core.repository.AdminEditScope
 import org.meshtastic.core.repository.CommandSender
 import org.meshtastic.core.repository.ConnectionIdentity
 import org.meshtastic.core.repository.MeshConfigFlowManager
+import org.meshtastic.core.repository.MeshCoreTapbacks
 import org.meshtastic.core.repository.MeshDataHandler
 import org.meshtastic.core.repository.MeshLocationManager
 import org.meshtastic.core.repository.MeshMessageProcessor
@@ -129,6 +130,7 @@ class RadioControllerImpl(
     radioConfigRepository: RadioConfigRepository,
     scope: ServiceScope,
     private val deviceAddressChangeHook: DeviceAddressChangeHook,
+    meshCoreTapbacks: MeshCoreTapbacks,
 ) : RadioController,
     AdminController by AdminControllerImpl(
         commandSender = commandSender,
@@ -153,6 +155,7 @@ class RadioControllerImpl(
         dataHandler,
         analytics,
         packetRepository,
+        meshCoreTapbacks,
     ),
     NodeController by NodeControllerImpl(commandSender, nodeManager, serviceNotifications, packetRepository, scope),
     QueryController by QueryControllerImpl(commandSender, nodeManager, uiPrefs) {

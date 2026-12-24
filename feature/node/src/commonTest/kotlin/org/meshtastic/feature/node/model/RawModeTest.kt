@@ -36,6 +36,7 @@ class RawModeTest {
     fun `reads RAW from a change reply and from clearing everything`() {
         assertEquals(RawMode.ON, parseRawMode("JT FEATURES: RAW_TUNNEL_TO_PHONE ON (mask=0x0000000000000010)"))
         assertEquals(RawMode.OFF, parseRawMode("JT FEATURES: off (mask=0x0)"))
+        assertEquals(RawMode.ON, parseRawMode("🟢 MESHTACORE FEATURES: 0x0000000000000010"))
     }
 
     @Test

@@ -21,7 +21,7 @@
 
 Jentastic is a fork of [Meshtastic-Android](https://github.com/meshtastic/Meshtastic-Android), maintained by
 **derpyspike**. It works with stock Meshtastic firmware and shows more when the radio runs **Nexus** firmware.
-Version **2.8.525**, Android 8.0+ (API 26), application ID `com.derpyspike.jentastic`.
+Version **2.8.525**, Android 8.0+ (API 26), application ID `io.github.xejarque.meshtacore`.
 
 > [!NOTE]
 > Meshtastic® is a registered trademark of Meshtastic LLC. Jentastic is an independent community project. It is

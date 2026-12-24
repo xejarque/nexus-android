@@ -70,7 +70,7 @@ private const val RELAY_MASK = 0xFF
 private const val HEX_RADIX = 16
 private const val RELAY_HEX_LENGTH = 2
 private const val CODING_RATE_OFFSET = 4
-private const val NO_BREAK_SPACE = '\u00A0'
+internal const val NO_BREAK_SPACE = '\u00A0'
 
 /** False for a delivery report the radio built without hearing anything: its hop counters are placeholders. */
 private fun AckInfo.hasRadioMeasurement() =

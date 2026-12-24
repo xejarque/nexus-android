@@ -57,6 +57,7 @@ import org.meshtastic.core.resources.must_update
 import org.meshtastic.core.ui.navigation.startDestination
 import org.meshtastic.core.ui.viewmodel.UIViewModel
 import org.meshtastic.feature.settings.update.AppUpdatePrompt
+import org.meshtastic.feature.settings.update.rememberAppUpdateInstaller
 
 @Composable
 fun MainScreen() {
@@ -66,7 +67,7 @@ fun MainScreen() {
     val multiBackstack = rememberMultiBackstack(initialTab)
 
     AndroidAppVersionCheck(viewModel)
-    AppUpdatePrompt()
+    AppUpdatePrompt(installer = rememberAppUpdateInstaller())
 
     MeshtasticMainScreen(
         uiViewModel = viewModel,

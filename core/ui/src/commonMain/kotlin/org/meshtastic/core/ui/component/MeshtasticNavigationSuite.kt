@@ -40,14 +40,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MaterialTheme.colorScheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
@@ -69,6 +68,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import kotlinx.coroutines.flow.Flow
@@ -131,6 +132,8 @@ fun MeshtasticNavigationSuite(
                     adaptiveInfo.windowSizeClass.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
                 )
 
+    val labelStyle = navigationLabelStyle(layoutType, visibleDestinations)
+
     NavigationSuiteScaffold(
         modifier = modifier,
         layoutType = layoutType,
@@ -156,10 +159,10 @@ fun MeshtasticNavigationSuite(
                     if (showLabels) {
                         {
                             Text(
-                                text = stringResource(destination.label),
+                                text = stringResource(destination.shortLabel),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = labelStyle,
                             )
                         }
                     } else {
@@ -173,6 +176,7 @@ fun MeshtasticNavigationSuite(
             selected = meshProfile,
             unread = unreadByProfile,
             showSelector = topLevelDestination in meshProfileTabs && multiBackstack.activeBackStack.size == 1,
+            selectorLift = if (topLevelDestination == TopLevelDestination.Map) MeshProfileSelectorMapLift else 0.dp,
             onSelect = { profile ->
                 if (profile != meshProfile) switchMeshProfile(profile, multiBackstack, uiViewModel)
             },
@@ -192,13 +196,21 @@ private fun MeshProfileContent(
     selected: MeshProfile,
     unread: Map<MeshProfile, Int>,
     showSelector: Boolean,
+    selectorLift: Dp,
     onSelect: (MeshProfile) -> Unit,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(LocalMeshProfile provides selected) {
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.weight(1f).fillMaxSize()) { content() }
-            if (showSelector) MeshProfileSelector(selected, unread, onSelect)
+        Box(Modifier.fillMaxSize()) {
+            content()
+            if (showSelector) {
+                MeshProfileSelector(
+                    selected,
+                    unread,
+                    onSelect,
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = selectorLift),
+                )
+            }
         }
     }
 }

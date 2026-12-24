@@ -39,6 +39,10 @@ class MessageRoutesViewModel(
 ) : ViewModel() {
     val contacts: Flow<List<RawTunnelContact>> = jenCoreRawRepository.observeContacts()
 
+    /** The routes reported for every packet, for the message list. */
+    val routesByPacket: Flow<Map<Int, List<MessageRoute>>> =
+        meshLogRepository.getLogsFrom(MeshLog.NODE_NUM_LOCAL, PortNum.PRIVATE_APP.value).map(::routesByPacket)
+
     /** Every route Meshtacore reported for [packetId], in the order heard. */
     fun reportedRoutes(packetId: Int): Flow<List<MessageRoute>> =
         meshLogRepository.getLogsFrom(MeshLog.NODE_NUM_LOCAL, PortNum.PRIVATE_APP.value).map { logs ->
@@ -54,9 +58,11 @@ class MessageRoutesViewModel(
 }
 
 /** [logs] come newest first. A route reported twice is kept once. */
-internal fun routesReported(logs: List<MeshLog>, packetId: Int): List<MessageRoute> = logs
+internal fun routesByPacket(logs: List<MeshLog>): Map<Int, List<MessageRoute>> = logs
     .asReversed()
     .mapNotNull { log -> log.fromRadio.packet?.decoded?.payload?.let(MeshCoreRouteReport::parse) }
-    .filter { it.packetId == packetId }
-    .map { it.route }
-    .distinctBy { it.relays }
+    .groupBy({ it.packetId }, { it.route })
+    .mapValues { (_, routes) -> routes.distinctBy { it.relays } }
+
+internal fun routesReported(logs: List<MeshLog>, packetId: Int): List<MessageRoute> =
+    routesByPacket(logs)[packetId].orEmpty()

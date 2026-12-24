@@ -95,12 +95,14 @@ import org.meshtastic.core.ui.util.isBluetoothSupported
 import org.meshtastic.feature.settings.component.AppInfoSection
 import org.meshtastic.feature.settings.component.AppearanceSettingsContent
 import org.meshtastic.feature.settings.component.ExpressiveSection
+import org.meshtastic.feature.settings.component.GifSettings
 import org.meshtastic.feature.settings.component.NexusChannelSetting
 import org.meshtastic.feature.settings.component.PermissionsSettingsContent
 import org.meshtastic.feature.settings.component.PersistenceSettingsContent
 import org.meshtastic.feature.settings.component.PrivacySettingsContent
 import org.meshtastic.feature.settings.component.RadioAdminAppBar
 import org.meshtastic.feature.settings.component.SettingsBackupSetting
+import org.meshtastic.feature.settings.component.SosSettings
 import org.meshtastic.feature.settings.component.ThemePickerDialog
 import org.meshtastic.feature.settings.component.UnitsOption
 import org.meshtastic.feature.settings.component.UnitsPickerDialog
@@ -113,6 +115,7 @@ import org.meshtastic.feature.settings.radio.rememberDatabaseBackupActions
 import org.meshtastic.feature.settings.search.SettingsSearchBar
 import org.meshtastic.feature.settings.search.SettingsSearchViewModel
 import org.meshtastic.feature.settings.update.AppUpdateSetting
+import org.meshtastic.feature.settings.update.rememberAppUpdateInstaller
 import org.meshtastic.feature.settings.util.LanguageUtils
 import org.meshtastic.feature.settings.util.LanguageUtils.languageMap
 import org.meshtastic.feature.settings.util.deviceProfileExportFileName
@@ -312,7 +315,9 @@ fun SettingsScreen(
                         stopProvideLocation = { settingsViewModel.stopProvidingLocation() },
                     )
                     NexusChannelSetting()
-                    AppUpdateSetting()
+                    GifSettings()
+                    SosSettings()
+                    AppUpdateSetting(installer = rememberAppUpdateInstaller())
                     SettingsBackupSetting()
                     AppearanceSettingsContent(
                         showFullMessageTimestamps = showFullMessageTimestamps,

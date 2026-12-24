@@ -1,0 +1,169 @@
+<!doctype html>
+<!--
+  Copyright (c) 2026 Jentastic contributors
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+-->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MeshtaCore para Android: dos redes de malla en una sola app</title>
+<meta name="description" content="App Android libre para radios LoRa. Meshtastic® y MeshCore juntos, con diagnóstico de radio, wardrive y administración de repetidores.">
+<meta name="color-scheme" content="dark light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<link rel="icon" type="image/svg+xml" href="img/logo.svg">
+<link rel="stylesheet" href="style.css">
+<script src="release.js" defer></script>
+</head>
+<body>
+<header class="bar wrap">
+  <a class="brand" href="#top"><img src="img/logo.svg" alt="" width="36" height="36">MeshtaCore</a>
+  <nav aria-label="Secciones">
+    <a href="#diferencias">Diferencias</a>
+    <a href="#funciones">Funciones</a>
+    <a href="#instalar">Instalar</a>
+    <a href="https://github.com/xejarque/nexus-android">Código</a>
+  </nav>
+</header>
+
+<main id="top">
+<section class="hero wrap">
+  <div>
+    <h1>Dos redes de malla. <span>Una app.</span></h1>
+    <p class="lead">MeshtaCore es una app Android libre para hablar por Meshtastic® y por MeshCore desde el mismo móvil, ver qué hace de verdad tu radio y administrar tus repetidores sin salir de ella.</p>
+    <p class="actions">
+      <a class="button" id="download" href="https://github.com/xejarque/nexus-android/releases">Ver versiones</a>
+      <a class="link" href="#diferencias">En qué se diferencia</a>
+    </p>
+    <p class="note" id="version">Android 8.0 o posterior. Se instala junto a la app oficial.</p>
+  </div>
+  <figure class="phone"><img src="img/tema-aurora.webp" width="1080" height="2340" alt="Lista de nodos con batería, distancia, SNR, RSSI y sensores, y las burbujas MT y MC para cambiar de red"></figure>
+</section>
+
+<section class="nets" aria-label="Las dos redes">
+  <div class="wrap">
+    <p><b class="pill mt">MT</b> Con cualquier radio Meshtastic. El firmware oficial funciona como siempre.</p>
+    <p><b class="pill mc">MC</b> Con una radio MeshCore <i>companion</i> por Bluetooth, o con las dos redes a la vez usando el <a href="https://xejarque.github.io/meshtacore-firmware/">firmware Meshtacore</a>.</p>
+  </div>
+</section>
+
+<section class="wrap" id="diferencias">
+  <h2>Frente a la app oficial</h2>
+  <p class="intro">MeshtaCore parte de la app oficial y conserva lo que ya hacía. Esta tabla recoge lo que añade, comparado con Meshtastic para Android 2.8.4.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Tabla comparativa">
+  <table>
+    <thead><tr><th scope="col">Función</th><th scope="col">Oficial</th><th scope="col">MeshtaCore</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Mensajes, nodos, mapa y ajustes de Meshtastic</th><td>Sí</td><td>Sí</td></tr>
+      <tr><th scope="row">Chats, canales y salas de MeshCore</th><td>No</td><td>Sí</td></tr>
+      <tr><th scope="row">Administrar repetidores MeshCore por radio</th><td>No</td><td>Sí</td></tr>
+      <tr><th scope="row">Registro de paquetes de MeshCore y Reticulum, campo a campo</th><td>No</td><td>Sí</td></tr>
+      <tr><th scope="row">Tráfico agrupado por repetidor</th><td>No</td><td>Sí</td></tr>
+      <tr><th scope="row">Wardrive con mapa y exportación</th><td>No</td><td>Sí</td></tr>
+      <tr><th scope="row">Comandos de radio con botones</th><td>No</td><td>Sí, con firmware Meshtacore o ZephtaCore</td></tr>
+      <tr><th scope="row">Botón y alarma SOS</th><td>No</td><td>Sí, desactivados de serie</td></tr>
+      <tr><th scope="row">GIF en los chats</th><td>No</td><td>Sí, con tu clave de GIPHY</td></tr>
+      <tr><th scope="row">Instalarse desde Google Play</th><td>Sí</td><td>No, APK desde GitHub</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="wrap" id="funciones">
+  <h2>Todo lo que añade</h2>
+  <p class="intro">Mucho de esto viene de <a href="https://github.com/derpyspike/nexus-android">Jentastic</a>, el fork de derpyspike sobre el que está hecha. Lo marcado con <span class="own">propio</span> es de MeshtaCore.</p>
+  <section class="group">
+    <h3>Hablar en las dos redes</h3>
+    <dl>
+      <div><dt>Selector MT / MC <span class="own">propio</span></dt><dd>Dos burbujas sobre la barra inferior cambian Mensajes, Nodos y Mapa de una red a otra. Cada una lleva sus mensajes sin leer.</dd></div>
+      <div><dt>Radios MeshCore por Bluetooth <span class="own">propio</span></dt><dd>Conecta una radio <i>companion</i> y úsala en las mismas pantallas.</dd></div>
+      <div><dt>Compañero virtual</dt><dd>Un nodo de chat MeshCore que vive en la app con identidad propia: contactos, mensajes directos, canales, salas y código QR. Usa tu radio como antena.</dd></div>
+      <div><dt>Canales en la radio o en el móvil <span class="own">propio</span></dt><dd>Crea, importa y comparte canales MeshCore. Si la radio no tiene hueco, guárdalos en el teléfono.</dd></div>
+      <div><dt>Canales cercanos <span class="own">propio</span></dt><dd>Avisa cuando oye un canal conocido que todavía no tienes.</dd></div>
+      <div><dt>Rutas de cada mensaje <span class="own">propio</span></dt><dd>Qué repetidores cruzó cada copia, en lista y sobre el mapa.</dd></div>
+      <div><dt>Respuestas y reacciones de MeshCore <span class="own">propio</span></dt><dd>Las que escriben otras apps se ven como tales, no como texto suelto.</dd></div>
+      <div><dt>SOS <span class="own">propio</span></dt><dd>Envía tu posición a un canal, siempre con confirmación, y hace sonar una alarma al recibir uno. No sustituye al 112.</dd></div>
+      <div><dt>Enviar más tarde</dt><dd>Programa un mensaje o un comando. La app tiene que seguir abierta.</dd></div>
+    </dl>
+  </section>
+  <section class="group with-shot">
+    <h3>Entender la radio</h3>
+    <dl>
+      <div><dt>Señal en cada mensaje</dt><dd>RSSI, SNR, saltos y último repetidor. Con firmware compatible, también error de frecuencia, <i>coding rate</i> y <i>spreading factor</i>.</dd></div>
+      <div><dt>Paquetes</dt><dd>Meshtastic, MeshCore y RNode con filtros, tres vistas y volcado hexadecimal que señala los bytes de cada campo.</dd></div>
+      <div><dt>Tráfico</dt><dd>Por canal, puerto, nodo y repetidor, con sus medias de señal y los bytes de repetidor que comparten varios nodos.</dd></div>
+      <div><dt>Grafo de red</dt><dd>Quién oye a quién, dibujado solo con lo que tu móvil ya ha recibido.</dd></div>
+      <div><dt>Wardrive</dt><dd>Graba cobertura mientras te mueves, prueba un nodo a intervalos y exporta CSV o GeoJSON.</dd></div>
+      <div><dt>Observador MQTT <span class="own">propio</span></dt><dd>Publica en un bróker MeshCore lo que oye tu radio. Está apagado hasta que lo configures.</dd></div>
+      <div><dt>Aviones ADS-B</dt><dd>En nodos OxiMesh con LR2021. Mientras escucha aviones, ese nodo deja la malla. Sin probar aún en hardware.</dd></div>
+    </dl>
+    <figure class="phone"><img src="img/paquetes.webp" width="1080" height="2340" loading="lazy" alt="Registro de paquetes filtrado por MeshCore, con búsqueda, vistas y señal de cada paquete"></figure>
+  </section>
+  <section class="group">
+    <h3>Administrar nodos y repetidores</h3>
+    <dl>
+      <div><dt>Repetidores MeshCore</dt><dd>Inicia sesión por radio y consulta estado, telemetría, vecinos y consola. Los comandos peligrosos avisan en rojo.</dd></div>
+      <div><dt>Ping y trazas <span class="own">propio</span></dt><dd>Ida y vuelta con el SNR de cada sentido y las pérdidas. Puedes fijar la ruta a mano.</dd></div>
+      <div><dt>Historial y mapa de vecinos <span class="own">propio</span></dt><dd>Guarda cada lectura de batería, ruido y cola, y dibuja a quién oye el repetidor.</dd></div>
+      <div><dt>Descubrir repetidores y regiones</dt><dd>Pregunta quién está a tu alcance directo e identifica las regiones que se oyen.</dd></div>
+      <div><dt>Comandos de radio <span class="own">propio</span></dt><dd>Más de 250 comandos con formulario, valor actual y nivel de riesgo.</dd></div>
+      <div><dt>Flota Nexus</dt><dd>Versiones, estado, cortafuegos, grupos, macros y tareas programadas de varios nodos juntos.</dd></div>
+    </dl>
+  </section>
+  <section class="group">
+    <h3>Hacerla tuya</h3>
+    <dl>
+      <div><dt>Siete temas <span class="own">propio</span></dt><dd>Aurora, Kiekr, Brasa, Orquídea y Glaciar, más Minimal y Kiekr Minimal, que dejan el chat en lo esencial. También están los modos claro y oscuro.</dd></div>
+      <div><dt>Mi panel <span class="own">propio</span></dt><dd>Elige qué pestañas ves y ten el tráfico reciente a mano.</dd></div>
+      <div><dt>Copia de los ajustes</dt><dd>Guarda en un archivo la configuración de la app y recupérala en otro móvil.</dd></div>
+      <div><dt>Actualizaciones <span class="own">propio</span></dt><dd>Si lo activas, mira GitHub una vez al día. Descarga el APK, comprueba su SHA-256 y abre el instalador de Android.</dd></div>
+    </dl>
+  </section>
+</section>
+
+<section class="themes" aria-labelledby="temas">
+  <div class="wrap"><h2 id="temas">Siete temas</h2></div>
+  <ul tabindex="0" aria-label="Capturas de los siete temas">
+    <li><figure class="phone"><img src="img/tema-aurora.webp" width="1080" height="2340" loading="lazy" alt="Lista de nodos con el tema Aurora"><figcaption>Aurora</figcaption></figure></li>
+    <li><figure class="phone"><img src="img/tema-kiekr.webp" width="1080" height="2340" loading="lazy" alt="Lista de nodos con el tema Kiekr"><figcaption>Kiekr</figcaption></figure></li>
+    <li><figure class="phone"><img src="img/tema-ember.webp" width="1080" height="2340" loading="lazy" alt="Lista de nodos con el tema Brasa"><figcaption>Brasa</figcaption></figure></li>
+    <li><figure class="phone"><img src="img/tema-orchid.webp" width="1080" height="2340" loading="lazy" alt="Lista de nodos con el tema Orquídea"><figcaption>Orquídea</figcaption></figure></li>
+    <li><figure class="phone"><img src="img/tema-glacier.webp" width="1080" height="2340" loading="lazy" alt="Lista de nodos con el tema Glaciar"><figcaption>Glaciar</figcaption></figure></li>
+    <li><figure class="phone"><img src="img/tema-minimal.webp" width="1080" height="2340" loading="lazy" alt="Chat con el tema Minimal: nombre arriba, texto en la burbuja y datos de radio debajo"><figcaption>Minimal</figcaption></figure></li>
+    <li><figure class="phone"><img src="img/tema-kiekr-minimal.webp" width="1080" height="2340" loading="lazy" alt="El mismo chat con los colores de Kiekr"><figcaption>Kiekr Minimal</figcaption></figure></li>
+  </ul>
+  <p class="wrap note">Capturas de la interfaz real con datos de ejemplo.</p>
+</section>
+
+<section class="wrap" id="instalar">
+  <h2>Instalar</h2>
+  <ol class="steps">
+    <li><b>Descarga el APK</b> desde <a href="https://github.com/xejarque/nexus-android/releases">GitHub Releases</a>. El universal vale para cualquier móvil; <code>arm64-v8a</code> ocupa menos y sirve para casi todos los actuales.</li>
+    <li><b>Ábrelo.</b> Android te pedirá permiso para instalar apps desde el navegador.</li>
+    <li><b>Conecta tu radio</b> por Bluetooth, USB o red. Bluetooth solo admite un móvil a la vez, así que cierra antes la app oficial.</li>
+  </ol>
+  <p class="warn"><b>Es un proyecto experimental.</b> Las funciones más recientes tienen pruebas automáticas, pero poca o ninguna prueba en radios reales. No dependas de ella en una emergencia.</p>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Meshtastic® is a registered trademark of Meshtastic LLC. Meshtastic® es una marca registrada de Meshtastic LLC. MeshtaCore es un proyecto independiente: no está afiliado a Meshtastic LLC ni al proyecto Meshtastic, ni cuenta con su respaldo. Tampoco está afiliado al proyecto MeshCore.</p>
+    <p>Basada en <a href="https://github.com/meshtastic/Meshtastic-Android">Meshtastic-Android</a>, Copyright © Meshtastic LLC, y en <a href="https://github.com/derpyspike/nexus-android">Jentastic</a>, de derpyspike. Modificada en 2026. Software libre con licencia <a href="https://github.com/xejarque/nexus-android/blob/nexus/LICENSE">GPL-3.0 o posterior</a>; el <a href="https://github.com/xejarque/nexus-android">código fuente</a> es público.</p>
+    <p>Esta página no usa cookies ni analítica. Solo consulta a GitHub cuál es la última versión.</p>
+  </div>
+</footer>
+</body>
+</html>

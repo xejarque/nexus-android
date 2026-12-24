@@ -161,8 +161,8 @@
     <string name="mesh_beacon_region_label">Рэгіён</string>
     <string name="mesh_beacon_target_channel_index">Канал</string>
     <!-- MESHTASTIC -->
-    <string name="meshtastic">Jentastic</string>
-    <string name="meshtastic_app_name">Jentastic</string>
+    <string name="meshtastic">MeshtaCore</string>
+    <string name="meshtastic_app_name">MeshtaCore</string>
     <!-- MESSAGE -->
     <string name="message">Паведамленне</string>
     <string name="message_input_label">Паведамленне</string>

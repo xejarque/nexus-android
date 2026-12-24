@@ -94,11 +94,11 @@ class MeshCoreAdminTest {
         val key = "000102030405060708090a0b0c0d0e0f".decodeHex().toByteArray()
         val plain = "00112233445566778899aabbccddeeff".decodeHex().toByteArray()
 
-        assertEquals("69c4e0d86a7b0430d8cdb78070b4c55a", Aes128.encryptEcb(key, plain)?.toByteString()?.hex())
+        assertEquals("69c4e0d86a7b0430d8cdb78070b4c55a", Aes.encryptEcb(key, plain)?.toByteString()?.hex())
         val text = "padded to two blocks".encodeToByteArray()
-        val sealed = Aes128.encryptEcb(key, text)!!
+        val sealed = Aes.encryptEcb(key, text)!!
         assertEquals(32, sealed.size)
-        assertContentEquals(text.copyOf(32), Aes128.decryptEcb(key, sealed))
+        assertContentEquals(text.copyOf(32), Aes.decryptEcb(key, sealed))
     }
 
     @Test

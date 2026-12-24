@@ -55,10 +55,13 @@ fun companionChatsPane(onOpenChat: (String) -> Unit): MeshCorePane = MeshCorePan
 fun companionContactsPane(onOpenChat: (String) -> Unit): MeshCorePane =
     MeshCorePane(content = { CompanionContactList(onOpenChat = onOpenChat) })
 
+@Suppress("ViewModelForwarding")
 @Composable
 private fun CompanionChatList(onOpenChat: (String) -> Unit, viewModel: CompanionViewModel = koinViewModel()) {
     val data by viewModel.data.collectAsStateWithLifecycle()
-    val rows = remember(data) { chatAndChannelRows(data) }
+    val heard by viewModel.heard.collectAsStateWithLifecycle()
+    val rows = remember(data, heard) { chatAndChannelRows(data).withoutRooms(roomEntries(data, heard)) }
+    OpenNamedConversation(viewModel, onOpenChat)
     Column(modifier = Modifier.fillMaxSize()) {
         if (data.profile.name.isBlank()) Note(stringResource(Res.string.companion_need_name_note))
         if (rows.isEmpty()) Note(stringResource(Res.string.companion_no_chats_or_channels))
@@ -66,6 +69,7 @@ private fun CompanionChatList(onOpenChat: (String) -> Unit, viewModel: Companion
             modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            item { RoomList(viewModel = viewModel, onOpen = onOpenChat) }
             items(rows, key = { it.conversation }) { row ->
                 ChatRow(row = row, onClick = { onOpenChat(row.conversation) })
             }
@@ -83,19 +87,26 @@ private fun Note(text: String) {
     )
 }
 
+@Suppress("ViewModelForwarding")
 @Composable
 private fun CompanionContactList(onOpenChat: (String) -> Unit, viewModel: CompanionViewModel = koinViewModel()) {
     val heard by viewModel.heard.collectAsStateWithLifecycle()
+    OpenNamedConversation(viewModel, onOpenChat)
+    Box(modifier = Modifier.fillMaxSize()) { RawContactsTab(contacts = heard, onMessage = viewModel::message) }
+}
+
+/** "Message" adds the contact and then names its conversation; here that conversation is a page of its own. */
+@Suppress("ViewModelForwarding")
+@Composable
+private fun OpenNamedConversation(viewModel: CompanionViewModel, onOpenChat: (String) -> Unit) {
     val opened by viewModel.open.collectAsStateWithLifecycle()
     val openChat by rememberUpdatedState(onOpenChat)
-    // "Message" adds the contact and then names its conversation; here that conversation is a page of its own.
     LaunchedEffect(opened) {
         opened?.let {
             viewModel.openConversation(null)
             openChat(it)
         }
     }
-    Box(modifier = Modifier.fillMaxSize()) { RawContactsTab(contacts = heard, onMessage = viewModel::message) }
 }
 
 /** One companion conversation as a page of its own, for the chats opened from the Messages and Nodes tabs. */

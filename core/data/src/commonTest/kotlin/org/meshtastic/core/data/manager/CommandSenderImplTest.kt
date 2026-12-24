@@ -124,6 +124,7 @@ class CommandSenderImplTest {
                 sessionManager = sessionManager,
                 adminRequestRegistry = adminRequestRegistry,
                 connectionStateProvider = connectionStateProvider,
+                phoneChannels = lazy { mock<org.meshtastic.core.repository.PhoneChannelRepository>(MockMode.autofill) },
                 scope = TestScope().asServiceScope(),
             )
     }
@@ -175,6 +176,7 @@ class CommandSenderImplTest {
                 sessionManager = sessionManager,
                 adminRequestRegistry = adminRequestRegistry,
                 connectionStateProvider = connectionStateProvider,
+                phoneChannels = lazy { mock<org.meshtastic.core.repository.PhoneChannelRepository>(MockMode.autofill) },
                 scope = TestScope().asServiceScope(),
             )
         assertEquals(0, commandSender.resolveNodeNum(NodeAddress.Local))
@@ -346,6 +348,8 @@ class CommandSenderImplTest {
                     sessionManager = sessionManager,
                     adminRequestRegistry = adminRequestRegistry,
                     connectionStateProvider = connectionStateProvider,
+                    phoneChannels =
+                    lazy { mock<org.meshtastic.core.repository.PhoneChannelRepository>(MockMode.autofill) },
                     scope = senderScope.asServiceScope(),
                 )
             val packets = mutableListOf<ToRadio>()
@@ -850,6 +854,7 @@ class CommandSenderImplTest {
                 sessionManager = sessionManager,
                 adminRequestRegistry = adminRequestRegistry,
                 connectionStateProvider = connectionStateProvider,
+                phoneChannels = lazy { mock<org.meshtastic.core.repository.PhoneChannelRepository>(MockMode.autofill) },
                 scope = testScope.asServiceScope(),
             )
         testScope.testScheduler.advanceUntilIdle()

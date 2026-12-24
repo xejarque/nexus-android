@@ -52,6 +52,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.meshtastic.core.model.MeshCoreHashNames
 import org.meshtastic.core.model.RawTunnelContact
+import org.meshtastic.core.model.RepeaterSample
 import org.meshtastic.core.model.meshCoreNodeTypeName
 import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.close
@@ -87,6 +88,7 @@ fun RepeaterAdminDialog(
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
     val trusted by viewModel.trusted.collectAsStateWithLifecycle()
     val keyHex = contact.publicKey.hex()
+    val history by remember(keyHex) { viewModel.history(keyHex) }.collectAsStateWithLifecycle(emptyList())
     var usable by remember(keyHex) { mutableStateOf(true) }
     val ready = identity is AdminIdentity.Ready
     LaunchedEffect(ready, keyHex) { if (ready) usable = viewModel.open(contact) }
@@ -110,6 +112,7 @@ fun RepeaterAdminDialog(
                     usable = usable,
                     actions = actions,
                     names = names,
+                    history = history,
                 )
             }
         }
@@ -153,6 +156,7 @@ private fun AdminBody(
     usable: Boolean,
     actions: AdminActions,
     names: MeshCoreHashNames,
+    history: List<RepeaterSample>,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -178,6 +182,8 @@ private fun AdminBody(
                 if (session.login == RequestState.ANSWERED) {
                     item { StatusCard(session = session, onRefresh = actions.onStatus) }
                     item { GuestInfoCard(session = session, names = names, onQuery = actions.onQuery) }
+                    item { NeighbourMapCard(contact = contact, session = session) }
+                    item { HistoryCard(history = history) }
                     item { ConsoleCard(session = session, onSend = actions.onCli) }
                 }
             }

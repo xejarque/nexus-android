@@ -94,7 +94,7 @@ object MeshCoreCipher {
 
     /** `[MAC 2][ciphertext]` for [plain], keyed with the 32-byte shared [secret]. */
     fun encryptThenMac(secret: ByteString, plain: ByteArray): ByteString {
-        val cipher = Aes128.encryptEcb(secret.substring(0, AES_KEY_SIZE).toByteArray(), plain)
+        val cipher = Aes.encryptEcb(secret.substring(0, AES_KEY_SIZE).toByteArray(), plain)
         requireNotNull(cipher) { "nothing to encrypt" }
         val bytes = cipher.toByteString()
         return (bytes.hmacSha256(secret).substring(0, MAC_SIZE).toByteArray() + cipher).toByteString()
@@ -103,10 +103,10 @@ object MeshCoreCipher {
     /** The plaintext of `[MAC 2][ciphertext]`, zero padding included, or null when the MAC does not match. */
     @Suppress("ReturnCount")
     fun macThenDecrypt(secret: ByteString, data: ByteString): ByteArray? {
-        if (data.size < MAC_SIZE + Aes128.BLOCK_SIZE) return null
+        if (data.size < MAC_SIZE + Aes.BLOCK_SIZE) return null
         val cipher = data.substring(MAC_SIZE)
-        if (cipher.size % Aes128.BLOCK_SIZE != 0) return null
+        if (cipher.size % Aes.BLOCK_SIZE != 0) return null
         if (cipher.hmacSha256(secret).substring(0, MAC_SIZE) != data.substring(0, MAC_SIZE)) return null
-        return Aes128.decryptEcb(secret.substring(0, AES_KEY_SIZE).toByteArray(), cipher.toByteArray())
+        return Aes.decryptEcb(secret.substring(0, AES_KEY_SIZE).toByteArray(), cipher.toByteArray())
     }
 }

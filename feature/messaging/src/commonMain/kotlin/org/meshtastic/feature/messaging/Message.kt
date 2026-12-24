@@ -87,6 +87,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
@@ -108,10 +110,12 @@ import kotlinx.collections.immutable.toPersistentMap
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
 import org.meshtastic.core.common.util.HomoglyphCharacterStringTransformer
 import org.meshtastic.core.common.util.meshviewPacketUrl
 import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.ContactKey
+import org.meshtastic.core.model.GifLink
 import org.meshtastic.core.model.MENTION_TOKEN_REGEX
 import org.meshtastic.core.model.Node
 import org.meshtastic.core.model.NodeAddress
@@ -122,6 +126,7 @@ import org.meshtastic.core.model.util.getChannel
 import org.meshtastic.core.repository.usecase.ScheduledSendManager
 import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.archived_channel_read_only
+import org.meshtastic.core.resources.gif_send
 import org.meshtastic.core.resources.message_input_not_connected
 import org.meshtastic.core.resources.send
 import org.meshtastic.core.resources.send_later
@@ -150,6 +155,8 @@ import org.meshtastic.feature.messaging.component.QuickChatRow
 import org.meshtastic.feature.messaging.component.ReplySnippet
 import org.meshtastic.feature.messaging.component.ScrollToBottomFab
 import org.meshtastic.feature.messaging.component.TranslationModelDownloadDialog
+import org.meshtastic.feature.messaging.gif.GifPickerSheet
+import org.meshtastic.feature.messaging.gif.GifViewModel
 
 private const val ROUNDED_CORNER_PERCENT = 100
 private const val MAX_LINES = 3
@@ -185,6 +192,8 @@ fun MessageScreen(
     onOpenGames: ((String) -> Unit)? = null,
     onOpenMines: ((String) -> Unit)? = null,
     onOpenFleet: ((String) -> Unit)? = null,
+    gifViewModel: GifViewModel = koinViewModel(),
+    routesViewModel: MessageRoutesViewModel = koinViewModel(),
 ) {
     val coroutineScope = rememberCoroutineScope()
     val clipboardManager = LocalClipboard.current
@@ -193,6 +202,7 @@ fun MessageScreen(
     val nodes by viewModel.nodeList.collectAsStateWithLifecycle()
     val meshCoreNames by viewModel.meshCoreNames.collectAsStateWithLifecycle()
     val meshCoreEchoes by viewModel.meshCoreEchoes.collectAsStateWithLifecycle()
+    val meshCoreRoutes by routesViewModel.routesByPacket.collectAsStateWithLifecycle(emptyMap())
     val mentionCandidates by remember {
         derivedStateOf {
             nodes
@@ -210,6 +220,8 @@ fun MessageScreen(
 
     // UI State managed within this Composable
     var replyingToPacketId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var showGifPicker by rememberSaveable { mutableStateOf(false) }
+    val autoLoadGifs by gifViewModel.autoLoad.collectAsStateWithLifecycle()
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var sharedContact by rememberSaveable { mutableStateOf<Node?>(null) }
     val selectedMessageIds = rememberSaveable { mutableStateOf(emptySet<Long>()) }
@@ -283,12 +295,14 @@ fun MessageScreen(
         } else {
             null
         }
+    val phoneChannels by viewModel.phoneChannels.collectAsStateWithLifecycle()
     val channelInfo =
-        remember(contactKey, channels) {
+        remember(contactKey, channels, phoneChannels) {
             val parsedKey = ContactKey(contactKey)
             val index = parsedKey.channelOrNull
             val id = parsedKey.addressString
-            val name = index?.let { channels.getChannel(it)?.name } // channels can be null initially
+            // Channels can be null initially.
+            val name = index?.let { channels.getChannel(it)?.name ?: phoneChannels.channel(it)?.name }
             Triple(index, id, name)
         }
     val (channelIndex, nodeId, rawChannelName) = channelInfo
@@ -423,6 +437,11 @@ fun MessageScreen(
                         viewModel.clearDraftMessage()
                     }
 
+                    is MessageScreenEvent.SendGif -> {
+                        viewModel.sendMessage(GifLink.wireText(event.gifId), contactKey, event.replyingToPacketId)
+                        if (event.replyingToPacketId != null) replyingToPacketId = null
+                    }
+
                     is MessageScreenEvent.SendReaction ->
                         viewModel.sendReaction(event.emoji, event.messageId, contactKey)
 
@@ -459,6 +478,20 @@ fun MessageScreen(
 
             ::handle
         }
+
+    if (showGifPicker) {
+        val gifPickerState by gifViewModel.pickerState.collectAsStateWithLifecycle()
+        GifPickerSheet(
+            state = gifPickerState,
+            onSearch = gifViewModel::search,
+            onRetry = gifViewModel::retry,
+            onSend = { gifId ->
+                showGifPicker = false
+                onEvent(MessageScreenEvent.SendGif(gifId, replyingToPacketId))
+            },
+            onDismiss = { showGifPicker = false },
+        )
+    }
 
     if (showDeleteDialog) {
         DeleteMessageDialog(
@@ -594,6 +627,7 @@ fun MessageScreen(
                         isHomoglyphEncodingEnabled = homoglyphEncodingEnabled,
                         textFieldState = messageInputState,
                         mentionCandidates = mentionCandidates,
+                        onPickGif = { showGifPicker = true },
                         onSendLater = {
                             sendLaterText = messageInputState.text.toString().trim { it.isWhitespace() }
                         },
@@ -627,10 +661,12 @@ fun MessageScreen(
                     searchQuery = if (isSearchActive) searchQuery else "",
                     translationAvailable = translationAvailable,
                     showFullMessageTimestamps = showFullMessageTimestamps,
+                    autoLoadGifs = autoLoadGifs,
                     canReact = !isRetiredChannel,
                     canSend = !isRetiredChannel,
                     meshCoreNames = meshCoreNames,
                     meshCoreEchoes = meshCoreEchoes,
+                    meshCoreRoutes = meshCoreRoutes,
                     meshCoreChannelName = rawChannelName?.removePrefix("MC:")?.removePrefix("JC:"),
                 ),
                 handlers =
@@ -932,6 +968,7 @@ internal fun MessageInput(
     modifier: Modifier = Modifier,
     maxByteSize: Int = MESSAGE_CHARACTER_LIMIT_BYTES,
     onSendLater: (() -> Unit)? = null,
+    onPickGif: (() -> Unit)? = null,
     onSendMessage: () -> Unit,
 ) {
     val currentTextRaw = textFieldState.text.toString()
@@ -1064,13 +1101,20 @@ internal fun MessageInput(
             // If strict real-time byte trimming is required, it needs careful handling of
             // cursor position and multi-byte characters, likely outside simple inputTransformation.
             leadingIcon =
-            onSendLater?.let { later ->
+            if (onSendLater == null && onPickGif == null) {
+                null
+            } else {
                 {
-                    IconButton(onClick = later, enabled = canSend && !mentionActive) {
-                        Icon(
-                            imageVector = MeshtasticIcons.History,
-                            contentDescription = stringResource(Res.string.send_later),
-                        )
+                    Row {
+                        onPickGif?.let { pick -> GifButton(enabled = isEnabled, onClick = pick) }
+                        onSendLater?.let { later ->
+                            IconButton(onClick = later, enabled = canSend && !mentionActive) {
+                                Icon(
+                                    imageVector = MeshtasticIcons.History,
+                                    contentDescription = stringResource(Res.string.send_later),
+                                )
+                            }
+                        }
                     }
                 }
             },
@@ -1096,6 +1140,18 @@ internal fun MessageInput(
         if (isEnabled && isFocused && currentText.length >= FORMATTING_TOOLBAR_MIN_CHARS) {
             FormattingToolbar(state = textFieldState, modifier = Modifier.padding(horizontal = 8.dp))
         }
+    }
+}
+
+@Composable
+private fun GifButton(enabled: Boolean, onClick: () -> Unit) {
+    val description = stringResource(Res.string.gif_send)
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.semantics { contentDescription = description },
+    ) {
+        Text("GIF", style = MaterialTheme.typography.labelLarge)
     }
 }
 

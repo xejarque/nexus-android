@@ -40,6 +40,7 @@ import org.meshtastic.core.resources.bottom_nav_settings
 import org.meshtastic.core.resources.connect
 import org.meshtastic.core.resources.jencore
 import org.meshtastic.core.resources.map
+import org.meshtastic.core.resources.mc_panel_title
 import org.meshtastic.core.resources.messages
 import org.meshtastic.core.resources.nodes
 
@@ -48,11 +49,13 @@ import org.meshtastic.core.resources.nodes
  *
  * Defines the canonical set of destinations and their corresponding labels and routes, ensuring parity between Android
  * and Desktop navigation shells.
+ *
+ * [shortLabel] names the tab where space is tight, such as a phone's bottom bar.
  */
-enum class TopLevelDestination(val label: StringResource, val route: Route) {
+enum class TopLevelDestination(val label: StringResource, val route: Route, val shortLabel: StringResource = label) {
     Messages(Res.string.messages, ContactsRoute.Contacts),
     Nodes(Res.string.nodes, NodesRoute.Nodes),
-    JenCore(Res.string.jencore, JenCoreRoute.JenCore),
+    JenCore(Res.string.jencore, JenCoreRoute.JenCore, Res.string.mc_panel_title),
     Map(Res.string.map, MapRoute.Map()),
     Settings(Res.string.bottom_nav_settings, SettingsRoute.Settings()),
     Connect(Res.string.connect, ConnectionsRoute.Connections()),

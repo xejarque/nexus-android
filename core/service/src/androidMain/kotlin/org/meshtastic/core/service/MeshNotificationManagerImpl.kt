@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.core.service
 
 import android.app.Notification
@@ -65,6 +82,7 @@ import org.meshtastic.core.common.util.safeCatching
 import org.meshtastic.core.model.Channel
 import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.FirmwareUpdateNotice
+import org.meshtastic.core.model.GifLink
 import org.meshtastic.core.model.MeshBeaconOffer
 import org.meshtastic.core.model.Message
 import org.meshtastic.core.model.Node
@@ -121,9 +139,9 @@ import org.meshtastic.core.resources.local_stats_utilization
 import org.meshtastic.core.resources.low_battery_message
 import org.meshtastic.core.resources.low_battery_title
 import org.meshtastic.core.resources.mark_as_read
+import org.meshtastic.core.resources.mc_app_name
 import org.meshtastic.core.resources.mesh_beacon_notification_body
 import org.meshtastic.core.resources.mesh_beacon_notification_title
-import org.meshtastic.core.resources.meshtastic_app_name
 import org.meshtastic.core.resources.no_local_stats
 import org.meshtastic.core.resources.notification_reaction_to
 import org.meshtastic.core.resources.powered
@@ -523,7 +541,7 @@ class MeshNotificationManagerImpl(
             snapshot.activeOperations.notificationTitleResource()?.let { getStringSuspend(it) }
                 ?: when (snapshot.state) {
                     is ConnectionState.Connected ->
-                        getStringSuspend(Res.string.meshtastic_app_name) + ": " + getStringSuspend(Res.string.connected)
+                        getStringSuspend(Res.string.mc_app_name) + ": " + getStringSuspend(Res.string.connected)
 
                     is ConnectionState.Disconnected -> getStringSuspend(Res.string.disconnected)
 
@@ -699,7 +717,7 @@ class MeshNotificationManagerImpl(
                 if (senderTitle != null && messageText != null) "$senderTitle: $messageText" else null
             }
         }
-        val appName = getStringSuspend(Res.string.meshtastic_app_name)
+        val appName = getStringSuspend(Res.string.mc_app_name)
         val inboxStyle = NotificationCompat.InboxStyle().setBigContentTitle(appName)
         lines.forEach { inboxStyle.addLine(it) }
 
@@ -1139,10 +1157,12 @@ class MeshNotificationManagerImpl(
                     )
                     .build()
 
+            val body = GifLink.previewText(msg.text)
             val text =
                 msg.originalMessage?.let { original ->
-                    "↩️ \"${original.node.user.short_name}: ${snippet(original.text)}\": ${msg.text}"
-                } ?: msg.text
+                    val quoted = snippet(GifLink.previewText(original.text))
+                    "↩️ \"${original.node.user.short_name}: $quoted\": $body"
+                } ?: body
 
             if (msg.read && (anyUnread || index != lastIndex)) {
                 style.addHistoricMessage(NotificationCompat.MessagingStyle.Message(text, msg.receivedTime, person))
@@ -1167,7 +1187,7 @@ class MeshNotificationManagerImpl(
                         )
                         .build()
                 style.addMessage(
-                    getStringSuspend(Res.string.notification_reaction_to, reaction.emoji, snippet(msg.text)),
+                    getStringSuspend(Res.string.notification_reaction_to, reaction.emoji, snippet(body)),
                     reaction.timestamp,
                     reactor,
                 )

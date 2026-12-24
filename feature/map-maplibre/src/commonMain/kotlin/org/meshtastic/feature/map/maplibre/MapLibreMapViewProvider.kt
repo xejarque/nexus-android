@@ -65,6 +65,7 @@ import org.maplibre.compose.location.rememberDefaultLocationProvider
 import org.maplibre.compose.location.rememberLocationState
 import org.maplibre.compose.location.rememberSystemSettingsLauncher
 import org.maplibre.compose.map.MapState
+import org.meshtastic.core.ui.component.MeshProfileSelectorMapClearance
 import org.meshtastic.core.ui.component.Quality
 import org.meshtastic.core.ui.util.KeepScreenOn
 import org.meshtastic.core.ui.util.MapViewProvider
@@ -241,7 +242,9 @@ class MapLibreMapViewProvider(
                 editor = waypointEditor,
             )
 
-            SignalSurveyCellInfo(modifier = Modifier.align(Alignment.BottomStart))
+            SignalSurveyCellInfo(
+                modifier = Modifier.align(Alignment.BottomStart).padding(bottom = MeshProfileSelectorMapClearance),
+            )
         }
     }
 }
@@ -350,7 +353,11 @@ private fun BoxScope.BoxAuthoringSlot(editing: WaypointEditing, mapState: MapSta
         onUseVisibleRegion = { mapState.viewport?.visibleBounds?.toBoundingBox()?.let(editing.onUseVisibleRegion) },
         modifier =
         Modifier.align(Alignment.BottomCenter)
-            .padding(start = AUTHORING_BAR_SIDE.dp, end = AUTHORING_BAR_SIDE.dp, bottom = AUTHORING_BAR_BOTTOM.dp),
+            .padding(
+                start = AUTHORING_BAR_SIDE.dp,
+                end = AUTHORING_BAR_SIDE.dp,
+                bottom = MeshProfileSelectorMapClearance,
+            ),
     )
 }
 
@@ -555,8 +562,6 @@ private fun rememberLocationControls(): LocationControls {
     )
 }
 
-/** Clear of the zoom pair and the attribution row, which share the foot of the map. */
-private const val AUTHORING_BAR_BOTTOM = 72
 private const val AUTHORING_BAR_SIDE = 16
 
 /**

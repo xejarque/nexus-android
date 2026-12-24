@@ -18,6 +18,7 @@ package org.meshtastic.core.data.companion
 
 import okio.ByteString
 import okio.ByteString.Companion.decodeHex
+import okio.ByteString.Companion.toByteString
 import org.meshtastic.core.model.CompanionChannel
 import org.meshtastic.core.model.CompanionConversation
 import org.meshtastic.core.model.CompanionData
@@ -25,12 +26,17 @@ import org.meshtastic.core.model.CompanionDelivery
 import org.meshtastic.core.model.CompanionProfile
 import org.meshtastic.core.model.MESHCORE_KNOWN_CHANNELS
 import org.meshtastic.core.model.MESHCORE_PUBLIC_KEY_HEX
+import org.meshtastic.core.model.MeshCoreCipher
 import org.meshtastic.core.model.MeshCoreCompanionFrames
 import org.meshtastic.core.model.MeshCoreCompanionMessage
+import org.meshtastic.core.model.MeshCoreFrameParser
 import org.meshtastic.core.model.MeshCoreIdentity
+import org.meshtastic.core.model.MeshCoreNodeType
 import org.meshtastic.core.model.MeshCoreRoute
+import org.meshtastic.core.model.MeshCoreTextType
 import org.meshtastic.core.model.RawTunnelKind
 import org.meshtastic.core.model.RawTunnelPacket
+import org.meshtastic.core.model.meshCoreTextAck
 import org.meshtastic.core.model.readMeshCoreCompanionFrame
 import org.meshtastic.core.repository.CompanionSendResult
 import kotlin.test.Test
@@ -204,7 +210,7 @@ class CompanionEngineTest {
     @Test
     fun `channel sends follow the default region unless the channel says otherwise`() {
         val engine = engine(CompanionProfile(name = "Ditto", pathHashSize = 2, regionScope = "#es"))
-        fun sent() = org.meshtastic.core.model.MeshCoreFrameParser.parse(
+        fun sent() = MeshCoreFrameParser.parse(
             assertIs<CompanionEngine.Built.Ok>(engine.channelText(MESHCORE_PUBLIC_KEY_HEX, "hola")).send.frame,
         )!!
 
@@ -230,9 +236,8 @@ class CompanionEngineTest {
         val engine = engine(CompanionProfile(name = "Ditto", regionScope = "#es"))
         engine.knowPeer()
         val key = peer.publicKey.hex()
-        fun sent() = org.meshtastic.core.model.MeshCoreFrameParser.parse(
-            assertIs<CompanionEngine.Built.Ok>(engine.text(key, "hola")).send.frame,
-        )!!
+        fun sent() =
+            MeshCoreFrameParser.parse(assertIs<CompanionEngine.Built.Ok>(engine.text(key, "hola")).send.frame)!!
 
         assertEquals(0, sent().routeType)
         assertEquals("#es", engine.data.messages.last().region)
@@ -265,5 +270,41 @@ class CompanionEngineTest {
         assertEquals(1, message.codingRate)
         assertEquals(0x38, message.sfTier)
         assertEquals(2, message.copies)
+    }
+
+    @Test
+    fun `a room post is acknowledged with our key and the next sign-in asks only for newer ones`() {
+        val engine = engine()
+        engine.knowPeer()
+        val author = "01020304".decodeHex()
+        val post =
+            MeshCoreCompanionFrames.text(
+                peer,
+                me.publicKey,
+                secret,
+                1_764_000_500L,
+                0,
+                author.utf8() + "news",
+                MeshCoreRoute.Flood(),
+                textType = MeshCoreTextType.SIGNED,
+            )
+
+        val read =
+            assertIs<MeshCoreCompanionMessage.Text>(
+                readMeshCoreCompanionFrame(post.frame, me, mapOf(peer.publicKey to secret)),
+            )
+        engine.receive(heard(post.frame))
+        engine.setData { data ->
+            data.copy(contacts = data.contacts.map { it.copy(nodeType = MeshCoreNodeType.ROOM) })
+        }
+
+        val plain = byteArrayOf(-12, -126, 36, 105, 8) + author.toByteArray() + "news".encodeToByteArray()
+        assertEquals(1_764_000_500L, read.timestamp)
+        assertEquals(meshCoreTextAck(plain, me.publicKey), read.ack)
+        val login = assertIs<CompanionEngine.Built.Ok>(engine.roomLogin(peer.publicKey.hex(), ""))
+        val info = requireNotNull(MeshCoreFrameParser.parse(login.send.frame))
+        val opened = requireNotNull(MeshCoreCipher.macThenDecrypt(secret, info.payload.substring(33)))
+        // Bytes 4-7 are "sync since", little-endian.
+        assertEquals("f4822469", opened.toByteString().substring(4, 8).hex())
     }
 }

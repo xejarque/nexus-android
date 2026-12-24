@@ -44,6 +44,7 @@ import org.meshtastic.core.model.MessageStatus
 import org.meshtastic.core.model.Node
 import org.meshtastic.core.model.NodeAddress
 import org.meshtastic.core.repository.HomoglyphPrefs
+import org.meshtastic.core.repository.MeshCoreTapbacks
 import org.meshtastic.core.repository.MessageQueue
 import org.meshtastic.core.repository.NodeRepository
 import org.meshtastic.core.repository.PacketRepository
@@ -99,6 +100,7 @@ class SendMessageUseCaseImpl(
     private val homoglyphEncodingPrefs: HomoglyphPrefs,
     private val messageQueue: MessageQueue,
     private val analytics: PlatformAnalytics,
+    private val meshCoreTapbacks: MeshCoreTapbacks = MeshCoreTapbacks.None,
 ) : SendMessageUseCase {
 
     /**
@@ -126,12 +128,14 @@ class SendMessageUseCaseImpl(
         sendDirectMessageSideEffects(channel, dest, ourNode)
 
         // Apply homoglyph encoding
-        val finalMessageText =
+        val encodedText =
             if (homoglyphEncodingPrefs.homoglyphEncodingEnabled.value) {
                 HomoglyphCharacterStringTransformer.optimizeUtf8StringWithHomoglyphs(text)
             } else {
                 text
             }
+        // MeshCore carries the reply link in the text, so other apps see whom it answers.
+        val finalMessageText = replyId?.let { meshCoreTapbacks.replyText(encodedText, it, contactKey) } ?: encodedText
 
         val packetId = Random.nextInt(1, Int.MAX_VALUE)
 

@@ -33,7 +33,6 @@
  */
 package org.meshtastic.feature.settings.debugging
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,7 +71,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -150,7 +148,9 @@ fun DebugScreen(onNavigateUp: () -> Unit, viewModel: DebugViewModel) {
 
     SideEffect(filteredLogs) { viewModel.updateFilteredLogs(filteredLogs) }
 
-    val shouldAutoScroll by remember { derivedStateOf { listState.firstVisibleItemIndex < 3 } }
+    val shouldAutoScroll by remember {
+        derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }
+    }
     if (shouldAutoScroll) {
         LaunchedEffect(filteredLogs) {
             if (!listState.isScrollInProgress) {
@@ -161,7 +161,7 @@ fun DebugScreen(onNavigateUp: () -> Unit, viewModel: DebugViewModel) {
     // Handle search result navigation
     LaunchedEffect(searchState) {
         if (searchState.currentMatchIndex >= 0 && searchState.currentMatchIndex < searchState.allMatches.size) {
-            listState.requestScrollToItem(searchState.allMatches[searchState.currentMatchIndex].logIndex)
+            listState.requestScrollToItem(searchState.allMatches[searchState.currentMatchIndex].logIndex + 1)
         }
     }
     // Prepare a document creator for exporting logs
@@ -182,6 +182,8 @@ fun DebugScreen(onNavigateUp: () -> Unit, viewModel: DebugViewModel) {
 
     var showSettings by remember { mutableStateOf(false) }
     var selectedTab by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(showSettings) { if (showSettings) listState.scrollToItem(0) }
 
     Scaffold(
         topBar = {
@@ -231,15 +233,10 @@ fun DebugScreen(onNavigateUp: () -> Unit, viewModel: DebugViewModel) {
                 return@Column
             }
             LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
-                stickyHeader {
-                    val animatedAlpha by
-                        animateFloatAsState(
-                            targetValue = if (!listState.isScrollInProgress) 1.0f else 0f,
-                            label = "alpha",
-                        )
+                item {
                     DebugSearchStateWithViewModel(
                         viewModel = viewModel,
-                        modifier = Modifier.graphicsLayer(alpha = animatedAlpha),
+                        modifier = Modifier,
                         searchState = searchState,
                         filterTexts = filterTexts,
                         presetFilters = viewModel.presetFilters,

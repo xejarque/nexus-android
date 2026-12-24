@@ -309,6 +309,7 @@ class DebugViewModelTest {
                 "!ffffffff",
                 "decoded",
                 filters[3], // validated above against the bracketed wall-clock reads
+                "MeshCore",
             ) + org.meshtastic.proto.PortNum.entries.map { it.name },
         )
     }
@@ -396,6 +397,21 @@ class DebugViewModelTest {
         )
 
         viewModel.loadLogsForExport().single().packetId shouldBe 424242
+    }
+
+    @Test
+    fun `MeshCore preset matches raw and converted logs but not arbitrary text`() = runTest {
+        meshLogRepository.setLogs(
+            listOf(
+                MeshLog("raw", "JRAW", 4L, "JRAW MESHCORE seq=1"),
+                MeshLog("converted", "Packet", 3L, "", jenCoreFlags = 1),
+                MeshLog("other", "JRAW", 2L, "JRAW RNODE seq=2"),
+                MeshLog("text", "Packet", 1L, "MeshCore"),
+            ),
+        )
+        val logs = viewModel.loadLogsForExport()
+        viewModel.filterManager.filterLogs(logs, listOf("MeshCore"), FilterMode.OR).map { it.uuid }.toSet() shouldBe
+            setOf("raw", "converted")
     }
 
     @Test

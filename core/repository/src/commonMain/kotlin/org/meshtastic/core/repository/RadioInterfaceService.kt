@@ -75,6 +75,9 @@ interface RadioSessionAuthority {
     /** Notifies the owning transport once the text has been saved or found in history. */
     fun onTextStored(session: RadioSessionContext, id: Int, sender: Int) {}
 
+    /** [RadioTransport.runRadioCli] on the connected radio. */
+    suspend fun runRadioCli(line: String): String? = null
+
     /**
      * Acquires a lifecycle lease for suspend [block]. Once admitted, teardown closes admission to later work and waits
      * for this block to finish before publishing session completion or starting a replacement transport. [block] may

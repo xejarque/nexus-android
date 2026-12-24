@@ -138,8 +138,8 @@
     <string name="mesh_beacon_target_channel_index">Kanal</string>
     <string name="mesh_beacon_target_default">Zadano</string>
     <!-- MESHTASTIC -->
-    <string name="meshtastic">Jentastic</string>
-    <string name="meshtastic_app_name">Jentastic</string>
+    <string name="meshtastic">MeshtaCore</string>
+    <string name="meshtastic_app_name">MeshtaCore</string>
     <string name="meshtastic_service_notifications">Servisne obavijesti</string>
     <!-- MESSAGE -->
     <string name="message">Poruka</string>

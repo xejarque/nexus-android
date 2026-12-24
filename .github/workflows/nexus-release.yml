@@ -53,6 +53,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Check version and release notes
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+        run: python3 scripts/nexus-release.py check "$INPUT_VERSION" --code "$INPUT_VERSION_CODE"
+
       - name: Gradle Setup
         uses: ./.github/actions/gradle-setup
         with:
@@ -136,7 +142,9 @@ jobs:
           "$apksigner" verify --print-certs "$apk"
           (cd "$apk_dir" && sha256sum ./*.apk > SHA256SUMS && cat SHA256SUMS)
           {
-            echo "### F-Droid release ${VERSION_NAME}"
+            cat "release-notes/${VERSION_NAME}.md"
+            echo
+            echo "### SHA-256"
             echo
             echo '```'
             cat "${apk_dir}/SHA256SUMS"
@@ -164,7 +172,7 @@ jobs:
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
-          name: Jentastic ${{ env.VERSION_NAME }}
+          name: MeshtaCore ${{ env.VERSION_NAME }}
           body_path: ${{ runner.temp }}/nexus-release-notes.md
           draft: ${{ inputs.draft || false }}
           prerelease: ${{ inputs.prerelease || false }}

@@ -45,8 +45,13 @@ import org.meshtastic.core.model.Node
 import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.administration
 import org.meshtastic.core.resources.preserve_favorites
+import org.meshtastic.core.resources.radio_commands_summary
+import org.meshtastic.core.resources.radio_commands_title
 import org.meshtastic.core.resources.reboot_into_dfu_warning
 import org.meshtastic.core.ui.component.ListItem
+import org.meshtastic.core.ui.icon.ChevronRight
+import org.meshtastic.core.ui.icon.MeshtasticIcons
+import org.meshtastic.core.ui.icon.SettingsRemote
 import org.meshtastic.feature.settings.component.ExpressiveSection
 import org.meshtastic.feature.settings.component.RadioAdminAppBar
 import org.meshtastic.feature.settings.radio.AdminRoute
@@ -59,12 +64,17 @@ import org.meshtastic.feature.settings.radio.component.ShutdownConfirmationDialo
 import org.meshtastic.feature.settings.radio.component.WarningDialog
 
 @Composable
-fun AdministrationScreen(viewModel: RadioConfigViewModel, onBack: () -> Unit) {
+fun AdministrationScreen(
+    viewModel: RadioConfigViewModel,
+    onBack: () -> Unit,
+    onOpenRadioCommands: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val state by viewModel.radioConfigState.collectAsStateWithLifecycle()
     val destNode by viewModel.destNode.collectAsStateWithLifecycle()
     val enabled = state.connected && !state.responseState.isWaiting()
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
                 RadioAdminAppBar(
@@ -79,6 +89,18 @@ fun AdministrationScreen(viewModel: RadioConfigViewModel, onBack: () -> Unit) {
                 modifier = Modifier.verticalScroll(rememberScrollState()).padding(paddingValues).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                // The commands run on the connected radio only, never on a remotely administered one.
+                if (state.isLocal) {
+                    ExpressiveSection(title = stringResource(Res.string.radio_commands_title)) {
+                        ListItem(
+                            text = stringResource(Res.string.radio_commands_title),
+                            supportingText = stringResource(Res.string.radio_commands_summary),
+                            leadingIcon = MeshtasticIcons.SettingsRemote,
+                            trailingIcon = MeshtasticIcons.ChevronRight,
+                            onClick = onOpenRadioCommands,
+                        )
+                    }
+                }
                 ExpressiveSection(
                     title = stringResource(Res.string.administration),
                     titleColor = MaterialTheme.colorScheme.error,

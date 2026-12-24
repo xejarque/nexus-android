@@ -71,6 +71,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.meshtastic.core.model.Capabilities
 import org.meshtastic.core.model.Channel
 import org.meshtastic.core.model.util.isChannelPlaceholder
+import org.meshtastic.core.model.util.trimFreeSlots
 import org.meshtastic.core.model.util.withOnWirePrecision
 import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.add
@@ -150,7 +151,7 @@ private fun ChannelConfigScreen(
     val focusManager = LocalFocusManager.current
     val settingsListInput =
         rememberSaveable(saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {
-            settingsList.toMutableStateList()
+            settingsList.paddedTo(maxChannels).toMutableStateList()
         }
     val pskEditStatesInput =
         rememberSaveable(saver = channelPskEditStatesSaver) {
@@ -164,23 +165,25 @@ private fun ChannelConfigScreen(
     // overlay blocks input during the fetch, so there are no user edits to clobber.
     LaunchedEffect(settingsList, isFetching) {
         if (isFetching) {
-            settingsListInput.replaceWith(settingsList)
-            pskEditStatesInput.replaceAll(settingsList.size, ChannelPskEditState())
+            settingsListInput.replaceWith(settingsList.paddedTo(maxChannels))
+            pskEditStatesInput.replaceAll(settingsListInput.size, ChannelPskEditState())
         }
     }
 
     val listState = rememberLazyListState()
     val dragDropState =
         rememberDragDropState(listState) { fromIndex, toIndex ->
-            if (toIndex in settingsListInput.indices && fromIndex in settingsListInput.indices) {
+            // The primary slot is never left free: only another channel can trade places with it.
+            val emptiesPrimary =
+                (fromIndex == 0 && settingsListInput.getOrNull(toIndex)?.isChannelPlaceholder() == true) ||
+                    (toIndex == 0 && settingsListInput.getOrNull(fromIndex)?.isChannelPlaceholder() == true)
+            if (!emptiesPrimary && toIndex in settingsListInput.indices && fromIndex in settingsListInput.indices) {
                 settingsListInput.move(fromIndex, toIndex)
                 pskEditStatesInput.move(fromIndex, toIndex)
             }
         }
 
-    val isEditing: Boolean =
-        settingsList.size != settingsListInput.size ||
-            settingsList.zip(settingsListInput).any { (item1, item2) -> item1 != item2 }
+    val isEditing: Boolean = settingsList.trimFreeSlots() != settingsListInput.toList().trimFreeSlots()
 
     var showEditChannelDialog: Int? by rememberSaveable { mutableStateOf(null) }
     val firstFreeSlot =
@@ -313,17 +316,17 @@ private fun ChannelConfigScreen(
                             negativeText = stringResource(Res.string.cancel),
                             onNegativeClicked = {
                                 focusManager.clearFocus()
-                                settingsListInput.replaceWith(settingsList)
-                                pskEditStatesInput.replaceAll(settingsList.size, ChannelPskEditState())
+                                settingsListInput.replaceWith(settingsList.paddedTo(maxChannels))
+                                pskEditStatesInput.replaceAll(settingsListInput.size, ChannelPskEditState())
                             },
                             positiveText = stringResource(Res.string.send),
                             onPositiveClicked = {
                                 focusManager.clearFocus()
                                 // A key edit on the primary changes which keyless secondaries are public.
-                                val committedSettings = settingsListInput.toList().withOnWirePrecision()
+                                val committedSettings = settingsListInput.toList().trimFreeSlots().withOnWirePrecision()
                                 onPositiveClicked(committedSettings)
-                                settingsListInput.replaceWith(committedSettings)
-                                pskEditStatesInput.replaceAll(committedSettings.size, ChannelPskEditState())
+                                settingsListInput.replaceWith(committedSettings.paddedTo(maxChannels))
+                                pskEditStatesInput.replaceAll(settingsListInput.size, ChannelPskEditState())
                             },
                         )
                     }
@@ -415,3 +418,7 @@ internal fun determineLocationSharingChannel(capabilities: Capabilities, setting
     }
     return output
 }
+
+/** One entry per slot, so a channel can be dragged to any free number. */
+private fun List<ChannelSettings>.paddedTo(slots: Int): List<ChannelSettings> =
+    this + List((slots - size).coerceAtLeast(0)) { ChannelSettings.Builder().build() }

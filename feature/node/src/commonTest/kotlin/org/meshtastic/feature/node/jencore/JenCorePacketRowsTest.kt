@@ -233,4 +233,15 @@ class JenCorePacketRowsTest {
         assertEquals(listOf("Zed"), targets.matching("2A2B").map { it.name })
         assertEquals(4, targets.matching("").size)
     }
+
+    @Test
+    fun `the repeater filter keeps what passed it and a paused list counts what arrived since`() {
+        val relayed = raw(groupFrame.hex()).toPacketRow()
+        val direct = raw("1500" + publicPayload, time = 2_000).toPacketRow()
+        val rows = listOf(relayed, direct)
+
+        assertEquals(listOf("a1b2" to 1, "c3d4" to 1), rows.repeaterCounts())
+        assertEquals(listOf(relayed), rows.filteredBy(PacketFilter(repeaters = setOf("c3d4")), names))
+        assertEquals(1, rows.countNewSince(listOf(relayed)))
+    }
 }

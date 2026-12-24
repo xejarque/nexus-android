@@ -21,14 +21,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -41,11 +37,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.meshtastic.core.model.MeshCoreHashNames
 import org.meshtastic.core.model.RawTunnelContact
 import org.meshtastic.core.resources.Res
-import org.meshtastic.core.resources.companion
 import org.meshtastic.core.resources.jencore
-import org.meshtastic.core.resources.jencore_files
-import org.meshtastic.core.resources.jencore_packets
-import org.meshtastic.core.resources.nexus
 import org.meshtastic.core.resources.wardrive
 import org.meshtastic.core.ui.component.MainAppBar
 import org.meshtastic.core.ui.icon.MeshtasticIcons
@@ -79,7 +71,6 @@ fun JenCoreScreen(
     val rawContacts by viewModel.rawContacts.collectAsStateWithLifecycle()
     val lastRawFrameTime by viewModel.lastRawFrameTime.collectAsStateWithLifecycle()
     val now by viewModel.now.collectAsStateWithLifecycle()
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var adminKey by rememberSaveable { mutableStateOf<String?>(null) }
     AdminPage(adminKey = adminKey, contacts = rawContacts, onClose = { adminKey = null })
     val tracer: JenCoreTraceViewModel = koinViewModel()
@@ -92,39 +83,50 @@ fun JenCoreScreen(
         topBar = { JenCoreTopBar(onOpenWardrive) },
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-            JenCoreTabs(selectedTab = selectedTab, onSelect = { selectedTab = it })
-            if (selectedTab in CONTACTS_TAB..PACKETS_TAB && rawFramesQuiet(lastRawFrameTime, now)) {
-                RawQuietNotice(lastRawFrameTime = lastRawFrameTime, onCheck = viewModel::checkRawMode)
-            }
-            when (selectedTab) {
-                NEXUS_TAB -> nexusTab()
+            PanelLayout(rawContacts.size, packetRows, now) { selectedTab ->
+                if (selectedTab == CONTACTS_TAB && rawFramesQuiet(lastRawFrameTime, now)) {
+                    RawQuietNotice(lastRawFrameTime = lastRawFrameTime, onCheck = viewModel::checkRawMode)
+                }
+                when (selectedTab) {
+                    NEXUS_TAB -> nexusTab()
 
-                PACKETS_TAB ->
-                    PacketLogTab(
-                        rows = packetRows,
-                        contacts = rawContacts,
-                        now = now,
-                        onClear = viewModel::clearRawPackets,
-                    )
-
-                CONTACTS_TAB ->
-                    CompanionTab(
-                        viewModel = koinViewModel(),
-                        onManage = { adminKey = it },
-                        onTrace = { key ->
-                            rawContacts.firstOrNull { it.publicKey.hex() == key }?.let(tracer::traceContact)
-                        },
-                    ) { onMessage ->
-                        ContactsPage(
+                    PACKETS_TAB -> {
+                        PacketLogTab(
+                            rows = packetRows,
                             contacts = rawContacts,
-                            traceContacts = traceContacts,
-                            tracer = tracer,
-                            onManage = { adminKey = it.publicKey.hex() },
-                            onMessage = onMessage,
+                            now = now,
+                            onClear = viewModel::clearRawPackets,
+                            beforeFilters = {
+                                if (rawFramesQuiet(lastRawFrameTime, now)) {
+                                    RawQuietNotice(
+                                        lastRawFrameTime = lastRawFrameTime,
+                                        onCheck = viewModel::checkRawMode,
+                                    )
+                                }
+                                ObserverBar()
+                            },
                         )
                     }
 
-                else -> FilesPage(viewModel)
+                    CONTACTS_TAB ->
+                        CompanionTab(
+                            viewModel = koinViewModel(),
+                            onManage = { adminKey = it },
+                            onTrace = { key ->
+                                rawContacts.firstOrNull { it.publicKey.hex() == key }?.let(tracer::traceContact)
+                            },
+                        ) { onMessage ->
+                            ContactsPage(
+                                contacts = rawContacts,
+                                traceContacts = traceContacts,
+                                tracer = tracer,
+                                onManage = { adminKey = it.publicKey.hex() },
+                                onMessage = onMessage,
+                            )
+                        }
+
+                    else -> FilesPage(viewModel)
+                }
             }
         }
     }
@@ -265,27 +267,6 @@ private fun TracePage(tracer: JenCoreTraceViewModel, contacts: List<RawTunnelCon
 private const val CONTACTS_TAB = 0
 private const val PACKETS_TAB = 1
 private const val NEXUS_TAB = 3
-
-/** Entry to the wardrive screens; [onOpen] is null until the hidden-features unlock, so nothing is drawn before it. */
-@Composable
-private fun JenCoreTabs(selectedTab: Int, onSelect: (Int) -> Unit) {
-    val titles =
-        listOf(
-            Res.string.companion,
-            Res.string.jencore_packets,
-            Res.string.jencore_files,
-            Res.string.nexus,
-        )
-    PrimaryTabRow(selectedTabIndex = selectedTab) {
-        titles.forEachIndexed { index, title ->
-            Tab(
-                selected = selectedTab == index,
-                onClick = { onSelect(index) },
-                text = { Text(stringResource(title), maxLines = 1) },
-            )
-        }
-    }
-}
 
 @Composable
 private fun WardriveAction(onOpen: (() -> Unit)?) {

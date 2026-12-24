@@ -49,7 +49,6 @@ import org.meshtastic.core.resources.meshcore_catalog_remove
 import org.meshtastic.core.resources.meshcore_channel_add_to_radio
 import org.meshtastic.core.resources.meshcore_channel_name_hint
 import org.meshtastic.core.resources.meshcore_channel_remove_confirm
-import org.meshtastic.core.resources.meshcore_channels_companion
 import org.meshtastic.core.resources.meshcore_channels_description
 import org.meshtastic.core.resources.meshcore_channels_saved
 import org.meshtastic.core.resources.remove
@@ -61,37 +60,31 @@ import org.meshtastic.proto.ChannelSettings
 /**
  * The MeshCore channels of the radio, and the names saved on this phone before they could be written to it.
  *
- * @param readOnlyRadio a companion radio only lets the app read its channels.
  * @param enabled whether channels can be written right now.
  */
 @Composable
-internal fun MeshCoreChannelCatalog(
-    editor: MeshCoreChannelEditor,
-    enabled: Boolean,
-    readOnlyRadio: Boolean,
-    modifier: Modifier = Modifier,
-) {
+internal fun MeshCoreChannelCatalog(editor: MeshCoreChannelEditor, enabled: Boolean, modifier: Modifier = Modifier) {
     var sharing by remember { mutableStateOf<ChannelSettings?>(null) }
     var removing by remember { mutableStateOf<Int?>(null) }
     val onRadio = editor.channels.withIndex().filter { it.value.meshCoreName != null }
-    val description =
-        if (readOnlyRadio) Res.string.meshcore_channels_companion else Res.string.meshcore_channels_description
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        item { Text(stringResource(description), style = MaterialTheme.typography.bodyMedium) }
-        if (!readOnlyRadio) item { NewChannelField(enabled = enabled, onAdd = { editor.add(it) }) }
+        item {
+            Text(stringResource(Res.string.meshcore_channels_description), style = MaterialTheme.typography.bodyMedium)
+        }
+        item { NewChannelField(enabled = enabled, onAdd = { editor.add(it) }) }
         items(onRadio, key = { it.index }) { (index, settings) ->
             RadioChannelRow(
                 settings = settings,
                 onShare = { sharing = settings },
-                onRemove = { removing = index }.takeIf { enabled && !readOnlyRadio && index > 0 },
+                onRemove = { removing = index }.takeIf { enabled && index > 0 },
             )
         }
-        if (!readOnlyRadio) item { SavedNames(editor, enabled) }
+        item { SavedNames(editor, enabled) }
     }
 
     sharing?.let { settings -> ShareChannelDialog(settings, onDismiss = { sharing = null }) }

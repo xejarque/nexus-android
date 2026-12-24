@@ -43,6 +43,7 @@ import org.meshtastic.core.repository.FirmwareUpdateStatusRepository
 import org.meshtastic.core.repository.HomoglyphPrefs
 import org.meshtastic.core.repository.MeshBeaconPrefs
 import org.meshtastic.core.repository.MeshBeaconRepository
+import org.meshtastic.core.repository.MeshCoreTapbacks
 import org.meshtastic.core.repository.MessageQueue
 import org.meshtastic.core.repository.NodeRepository
 import org.meshtastic.core.repository.NodeRestartTracker
@@ -80,6 +81,7 @@ class CoreRepositoryModule {
         @Provided homoglyphEncodingPrefs: HomoglyphPrefs,
         @Provided messageQueue: MessageQueue,
         @Provided analytics: PlatformAnalytics,
+        @Provided meshCoreTapbacks: MeshCoreTapbacks,
     ): SendMessageUseCase = SendMessageUseCaseImpl(
         nodeRepository,
         packetRepository,
@@ -87,6 +89,7 @@ class CoreRepositoryModule {
         homoglyphEncodingPrefs,
         messageQueue,
         analytics,
+        meshCoreTapbacks,
     )
 
     @Single

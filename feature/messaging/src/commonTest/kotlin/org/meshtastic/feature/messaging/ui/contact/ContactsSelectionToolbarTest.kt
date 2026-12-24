@@ -100,6 +100,10 @@ class ContactsSelectionToolbarTest {
                 snackbarManager = SnackbarManager(),
                 radioConfigRepository = radioConfigRepository,
                 connectionStateProvider = connectionStateProvider,
+                phoneChannelRepository =
+                mock<org.meshtastic.core.repository.PhoneChannelRepository> {
+                    every { state } returns MutableStateFlow(org.meshtastic.core.repository.PhoneChannelsState())
+                },
             )
         setContent {
             MaterialTheme {

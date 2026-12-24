@@ -61,7 +61,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,7 +82,8 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.meshtastic.core.model.Channel
 import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.firstSetupDefaultFor
-import org.meshtastic.core.model.isMeshCoreCompanionVersion
+import org.meshtastic.core.model.util.CHANNEL_REPLACEMENT_SLOT_COUNT
+import org.meshtastic.core.model.util.isChannelPlaceholder
 import org.meshtastic.core.navigation.Route
 import org.meshtastic.core.navigation.SettingsRoute
 import org.meshtastic.core.resources.Res
@@ -94,9 +94,10 @@ import org.meshtastic.core.resources.cancel
 import org.meshtastic.core.resources.channel_invalid
 import org.meshtastic.core.resources.edit
 import org.meshtastic.core.resources.jencore_source_meshcore
-import org.meshtastic.core.resources.meshtastic
 import org.meshtastic.core.resources.modem_preset
 import org.meshtastic.core.resources.navigate_into_label
+import org.meshtastic.core.resources.phone_channels_tab
+import org.meshtastic.core.resources.protocol_tab_meshtastic
 import org.meshtastic.core.resources.replace
 import org.meshtastic.core.resources.reset
 import org.meshtastic.core.resources.reset_to_defaults
@@ -139,6 +140,7 @@ fun ChannelScreen(
     onNavigateUp: () -> Unit,
 ) {
     var showMeshCore by rememberSaveable { mutableStateOf(false) }
+    var showPhone by rememberSaveable { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
@@ -179,23 +181,27 @@ fun ChannelScreen(
         )
     }
 
-    /* Holds selections made by the user for QR generation. */
+    /* Holds selections made by the user for QR generation: one per slot, however many the radio has. */
     val channelSelections =
         rememberSaveable(
+            channels.settings.size,
             saver =
             listSaver<SnapshotStateList<Boolean>, Boolean>(
                 save = { it.toList() },
                 restore = { it.toMutableStateList() },
             ),
         ) {
-            mutableStateListOf(true, true, true, true, true, true, true, true)
+            List(maxOf(CHANNEL_REPLACEMENT_SLOT_COUNT, channels.settings.size)) { true }.toMutableStateList()
         }
 
     val selectedChannelSet =
         channelSet
             .newBuilder()
             .also { wb ->
-                wb.settings = channelSet.settings.filterIndexed { i, _ -> channelSelections.getOrNull(i) == true }
+                wb.settings =
+                    channelSet.settings.filterIndexed { i, settings ->
+                        channelSelections.getOrNull(i) == true && (i == 0 || !settings.isChannelPlaceholder())
+                    }
             }
             .build()
 
@@ -259,8 +265,8 @@ fun ChannelScreen(
         )
     }
 
-    val meshCoreChannels = rememberMeshCoreChannelEditor(channels, viewModel::setChannels)
-    val readOnlyRadio = radioConfigState.metadata?.firmware_version.isMeshCoreCompanionVersion()
+    val meshCoreChannels =
+        rememberMeshCoreChannelEditor(channels, radioConfigViewModel.maxChannels, viewModel::writeSlots)
 
     Scaffold(
         topBar = {
@@ -275,7 +281,8 @@ fun ChannelScreen(
             )
         },
         floatingActionButton = {
-            if (enabled && !(showMeshCore && readOnlyRadio)) {
+            // The phone tab adds channels, links included, from its own button.
+            if (enabled && !showPhone) {
                 MeshtasticImportFAB(
                     onImport = { url ->
                         if (showMeshCore) {
@@ -290,23 +297,41 @@ fun ChannelScreen(
         },
     ) { innerPadding ->
         Column(Modifier.padding(innerPadding)) {
-            PrimaryTabRow(selectedTabIndex = if (showMeshCore) 1 else 0) {
+            val selectedTab =
+                when {
+                    showPhone -> PHONE_TAB
+                    showMeshCore -> 1
+                    else -> 0
+                }
+            PrimaryTabRow(selectedTabIndex = selectedTab) {
                 Tab(
-                    selected = !showMeshCore,
-                    onClick = { showMeshCore = false },
-                    text = { Text(stringResource(Res.string.meshtastic)) },
+                    selected = selectedTab == 0,
+                    onClick = {
+                        showMeshCore = false
+                        showPhone = false
+                    },
+                    text = { Text(stringResource(Res.string.protocol_tab_meshtastic)) },
                 )
                 Tab(
-                    selected = showMeshCore,
-                    onClick = { showMeshCore = true },
+                    selected = selectedTab == 1,
+                    onClick = {
+                        showMeshCore = true
+                        showPhone = false
+                    },
                     text = { Text(stringResource(Res.string.jencore_source_meshcore)) },
                 )
+                Tab(
+                    selected = selectedTab == PHONE_TAB,
+                    onClick = { showPhone = true },
+                    text = { Text(stringResource(Res.string.phone_channels_tab)) },
+                )
             }
-            if (showMeshCore) {
+            if (showPhone) {
+                PhoneChannelsSection()
+            } else if (showMeshCore) {
                 MeshCoreChannelCatalog(
                     editor = meshCoreChannels,
                     enabled = enabled && channels.settings.isNotEmpty(),
-                    readOnlyRadio = readOnlyRadio,
                 )
             } else {
                 val listState = rememberLazyListState()
@@ -359,6 +384,8 @@ fun ChannelScreen(
         }
     }
 }
+
+private const val PHONE_TAB = 2
 
 @Composable
 internal fun ChannelShareDialog(
@@ -431,6 +458,8 @@ private fun ChannelListView(
     AdaptiveTwoPane(
         first = {
             channelSet.settings.forEachIndexed { index, channel ->
+                // A free slot is not a channel to show or share.
+                if (index > 0 && channel.isChannelPlaceholder()) return@forEachIndexed
                 val channelObj = Channel(channel, channelSet.lora_config ?: Config.LoRaConfig.Builder().build())
                 val displayTitle = if (channel.name.isEmpty()) modemPresetName else channel.name
 
@@ -438,7 +467,7 @@ private fun ChannelListView(
                     index = index,
                     title = displayTitle,
                     enabled = enabled,
-                    isSelected = channelSelections[index],
+                    isSelected = channelSelections.getOrNull(index) == true,
                     onSelected = {
                         if (it || selectedChannelSet.settings.size > 1) {
                             channelSelections[index] = it

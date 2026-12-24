@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.feature.settings.debugging
 
 import androidx.compose.foundation.background
@@ -117,14 +134,9 @@ fun DebugPresetFilters(
     onFilterTextsChange: (List<String>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val availableFilters =
-        presetFilters.filter { filter ->
-            logs.any { log ->
-                log.logMessage.contains(filter, ignoreCase = true) ||
-                    log.messageType.contains(filter, ignoreCase = true) ||
-                    log.formattedReceivedDate.contains(filter, ignoreCase = true)
-            }
-        }
+    val availableFilters = presetFilters.filter { filter ->
+        filter == MESHCORE_FILTER || logs.any { it.matchesFilter(filter) }
+    }
     Column(modifier = modifier) {
         Text(
             text = stringResource(Res.string.debug_filter_preset_title),

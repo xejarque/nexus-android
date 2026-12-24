@@ -94,11 +94,13 @@ import org.meshtastic.feature.settings.component.AppVersionRows
 import org.meshtastic.feature.settings.component.CacheLimitPreference
 import org.meshtastic.feature.settings.component.ExpressiveSection
 import org.meshtastic.feature.settings.component.FullMessageTimestampsSetting
+import org.meshtastic.feature.settings.component.GifSettings
 import org.meshtastic.feature.settings.component.HomoglyphSetting
 import org.meshtastic.feature.settings.component.NexusChannelSetting
 import org.meshtastic.feature.settings.component.NotificationSection
 import org.meshtastic.feature.settings.component.RadioAdminAppBar
 import org.meshtastic.feature.settings.component.SettingsBackupSetting
+import org.meshtastic.feature.settings.component.SosSettings
 import org.meshtastic.feature.settings.component.ThemePickerDialog
 import org.meshtastic.feature.settings.component.UnitsOption
 import org.meshtastic.feature.settings.component.UnitsPickerDialog
@@ -246,6 +248,9 @@ fun DesktopSettingsScreen(
                     )
 
                     NexusChannelSetting()
+
+                    GifSettings()
+                    SosSettings()
 
                     SettingsBackupSetting()
 

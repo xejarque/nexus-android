@@ -48,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -301,6 +302,7 @@ private fun RoomSignIn(state: RoomLogin?, onSignIn: (String) -> Unit) {
                 onValueChange = { password = it.take(PASSWORD_MAX) },
                 label = { Text(stringResource(Res.string.companion_room_password)) },
                 singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.weight(1f),
             )
             OutlinedButton(onClick = { onSignIn(password) }, enabled = state != RoomLogin.WAITING) {

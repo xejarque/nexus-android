@@ -52,10 +52,17 @@ class MeshCoreAdminStoreImpl(app: Application) : MeshCoreAdminStore {
         requirePrefs().edit().putStringSet(TRUSTED, trustedKeys() + publicKeyHex).apply()
     }
 
+    override fun observerSettings(): String? = prefs?.getString(OBSERVER, null)
+
+    override fun saveObserverSettings(text: String) {
+        requirePrefs().edit().putString(OBSERVER, text).apply()
+    }
+
     private companion object {
         const val PREFS_FILE_NAME = "meshcore_admin_store"
         const val PUBLIC_KEY = "identity_public"
         const val PRIVATE_KEY = "identity_private"
         const val TRUSTED = "trusted_keys"
+        const val OBSERVER = "mqtt_observer"
     }
 }

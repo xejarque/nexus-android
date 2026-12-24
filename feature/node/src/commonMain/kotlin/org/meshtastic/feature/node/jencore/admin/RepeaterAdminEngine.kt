@@ -58,6 +58,8 @@ class RepeaterAdminEngine(
     private val me: MeshCoreIdentity,
     private val clock: RisingClock,
     private val nowMillis: () -> Long,
+    /** The route the user typed for a public key, which wins over any learned one. */
+    private val manualRoute: (keyHex: String) -> MeshCoreRoute.Direct? = { null },
 ) {
     private val secrets = mutableMapOf<String, ByteString>()
     private val _sessions = MutableStateFlow<Map<String, RepeaterSession>>(emptyMap())
@@ -97,11 +99,11 @@ class RepeaterAdminEngine(
     }
 
     private fun routeFor(session: RepeaterSession): MeshCoreRoute =
-        session.route ?: MeshCoreRoute.Flood(session.hashSize)
+        manualRoute(session.publicKeyHex) ?: session.route ?: MeshCoreRoute.Flood(session.hashSize)
 
     /**
-     * A login. It always floods, so the answer comes back inside a PATH with a fresh route. An empty [password] asks a
-     * repeater that already knows this identity as admin to let it back in.
+     * A login. Without a typed route it floods, so the answer comes back inside a PATH with a fresh route. An empty
+     * [password] asks a repeater that already knows this identity as admin to let it back in.
      */
     @Suppress("ReturnCount")
     fun login(keyHex: String, password: String): AdminSend? {
@@ -116,7 +118,7 @@ class RepeaterAdminEngine(
                 timestamp = timestamp,
                 password = password,
                 roomServer = session.nodeType == MESHCORE_ROOM,
-                route = MeshCoreRoute.Flood(session.hashSize),
+                route = manualRoute(keyHex) ?: MeshCoreRoute.Flood(session.hashSize),
             )
         edit(keyHex) { it.copy(login = RequestState.WAITING) }
         return AdminSend(keyHex, frame, AdminWait(AdminWait.Kind.LOGIN, timestamp, direct = false))
@@ -158,7 +160,8 @@ class RepeaterAdminEngine(
         val timestamp = clock.next()
         val route = routeFor(session)
         val frame = MeshCoreAdminFrames.cli(me, keyHex.decodeHex(), secret, timestamp, text, route)
-        edit(keyHex) { it.copy(console = it.console + ConsoleLine(nowMillis(), outgoing = true, text = text)) }
+        val line = ConsoleLine(nowMillis(), outgoing = true, text = redactedCli(text))
+        edit(keyHex) { it.copy(console = it.console + line, awaitingSecret = asksForSecret(text)) }
         return AdminSend(keyHex, frame, AdminWait(AdminWait.Kind.CLI, timestamp, route is MeshCoreRoute.Direct))
     }
 
@@ -207,7 +210,8 @@ class RepeaterAdminEngine(
 
             is MeshCoreAdminMessage.Text ->
                 edit(keyHex) {
-                    it.copy(console = it.console + ConsoleLine(nowMillis(), outgoing = false, text = message.text))
+                    val line = ConsoleLine(nowMillis(), false, message.text, secret = it.awaitingSecret)
+                    it.copy(console = it.console + line, awaitingSecret = false)
                 }
 
             is MeshCoreAdminMessage.PathOnly -> edit(keyHex) { it.copy(route = message.learnedRoute) }

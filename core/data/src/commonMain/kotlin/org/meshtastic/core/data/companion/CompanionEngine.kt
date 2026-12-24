@@ -521,9 +521,17 @@ class CompanionEngine(
                 password = password,
                 roomServer = contact.nodeType == MeshCoreNodeType.ROOM,
                 route = floodRoute(scopeOf(contact.regionScope)),
+                syncSince = newestPostTime(contactKeyHex),
             )
         rooms = rooms + (contactKeyHex to RoomLogin.WAITING)
         return Built.Ok(CompanionSend(frame))
+    }
+
+    /** The server's time of the newest post we hold from this room; 0 asks it for everything it kept. */
+    private fun newestPostTime(contactKeyHex: String): Long {
+        val conversation = CompanionConversation.dm(contactKeyHex)
+        return data.messages.filter { !it.outgoing && it.conversation == conversation }.maxOfOrNull { it.timestamp }
+            ?: 0
     }
 
     fun roomTimedOut(contactKeyHex: String) {
