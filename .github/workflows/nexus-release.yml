@@ -140,7 +140,7 @@ jobs:
         run: |
           set -euo pipefail
           apk_dir='androidApp/build/outputs/apk/fdroid/release'
-          apk="${apk_dir}/jentastic-release-${VERSION_NAME}.apk"
+          apk="${apk_dir}/meshtacore-release-${VERSION_NAME}.apk"
           if [[ ! -f "$apk" ]]; then
             echo "::error::Expected APK not found: $apk"
             find "$apk_dir" -maxdepth 1 -type f -name '*.apk' || true

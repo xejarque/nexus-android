@@ -205,9 +205,9 @@ androidComponents {
             val abi = output.filters.firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
             output.outputFileName.set(
                 if (abi == null) {
-                    "jentastic-release-${versionInfo.versionName}.apk"
+                    "meshtacore-release-${versionInfo.versionName}.apk"
                 } else {
-                    "jentastic-release-${versionInfo.versionName}-$abi.apk"
+                    "meshtacore-release-${versionInfo.versionName}-$abi.apk"
                 },
             )
         }

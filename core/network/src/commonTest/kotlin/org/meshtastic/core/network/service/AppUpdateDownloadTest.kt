@@ -42,9 +42,9 @@ class AppUpdateDownloadTest {
             "2.8.526",
             APP_RELEASES_PAGE,
             listOf(
-                file("jentastic-release-2.8.526-arm64-v8a.apk"),
-                file("jentastic-release-2.8.526-armeabi-v7a.apk"),
-                file("jentastic-release-2.8.526.apk"),
+                file("meshtacore-release-2.8.526-arm64-v8a.apk"),
+                file("meshtacore-release-2.8.526-armeabi-v7a.apk"),
+                file("meshtacore-release-2.8.526.apk"),
             ),
         )
 
@@ -62,15 +62,15 @@ class AppUpdateDownloadTest {
     fun theDevicesPreferredAbiWinsAndTheUniversalApkIsTheFallback() {
         val installed = "2.8.525 (29323340) fdroid"
         val names = { abis: List<String> -> release.apkFor(abis, installed)?.name }
-        assertEquals("jentastic-release-2.8.526-arm64-v8a.apk", names(listOf("arm64-v8a", "armeabi-v7a")))
-        assertEquals("jentastic-release-2.8.526.apk", names(listOf("x86_64")))
+        assertEquals("meshtacore-release-2.8.526-arm64-v8a.apk", names(listOf("arm64-v8a", "armeabi-v7a")))
+        assertEquals("meshtacore-release-2.8.526.apk", names(listOf("x86_64")))
     }
 
     @Test
     fun aGoogleBuildNeverTakesAnFdroidApk() {
         val installed = "2.8.525 (29323340) google"
         assertNull(release.apkFor(listOf("arm64-v8a"), installed))
-        val google = file("jentastic-google-release-2.8.526.apk")
+        val google = file("meshtacore-google-release-2.8.526.apk")
         assertEquals(google, release.copy(files = release.files + google).apkFor(listOf("arm64-v8a"), installed))
     }
 
