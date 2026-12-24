@@ -1,10 +1,10 @@
-# Jentastic reference
+# MeshtaCore reference
 
 [← Back to the README](../README.md)
 
 ## Database
 
-Room schema is **v80**. On top of the upstream v65 schema this fork adds:
+Room schema is **v82**. On top of the upstream v65 schema this fork adds:
 
 | Table | Added |
 | :--- | :--- |

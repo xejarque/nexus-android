@@ -1,4 +1,4 @@
-# Building Jentastic
+# Building MeshtaCore
 
 [← Back to the README](../README.md)
 

@@ -2,6 +2,8 @@
 
 [← Back to the README](../README.md)
 
+> The desktop app has no published binaries. It still carries the name Jentastic, the project MeshtaCore is based on.
+
 `:desktopApp` is the Compose Desktop host. It runs the same `core:*` and `feature:*` modules as the
 Android app (messaging, nodes, channels, map, traceroute, firmware, settings, Nexus diagnostics), with
 TCP, serial/USB and BLE transports, a StatusNotifierItem tray and native notifications. On Linux the

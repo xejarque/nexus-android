@@ -1,52 +1,60 @@
 <div align="center">
 
-<img src="androidApp/src/main/ic_launcher2-playstore.png" alt="Jentastic logo" width="128" />
+<img src="landing/img/logo.svg" alt="MeshtaCore logo" width="104" />
 
-# Jentastic
+# MeshtaCore for Android
 
-**An unofficial Android and desktop client for Meshtastic® off-grid mesh radios,<br/>with extra diagnostics for Nexus firmware and JenCore/MeshCore bridging.**
+**One Android app for Meshtastic® and MeshCore radios, with radio diagnostics and repeater administration.**
 
-[![Version](https://img.shields.io/badge/version-2.8.525-b39ddb?style=flat-square)](https://github.com/derpyspike/nexus-android/releases)
-[![License: GPL v3+](https://img.shields.io/badge/license-GPL--3.0--or--later-blue?style=flat-square)](LICENSE)
-[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3ddc84?style=flat-square&logo=android&logoColor=white)](#install)
-[![Desktop](https://img.shields.io/badge/desktop-Linux%20(Compose)-4285f4?style=flat-square&logo=linux&logoColor=white)](guide/desktop.md)
-[![Kotlin Multiplatform](https://img.shields.io/badge/Kotlin-Multiplatform-7f52ff?style=flat-square&logo=kotlin&logoColor=white)](https://kotlinlang.org/docs/multiplatform.html)
-[![Fork of Meshtastic-Android](https://img.shields.io/badge/fork%20of-Meshtastic--Android-67ea94?style=flat-square)](https://github.com/meshtastic/Meshtastic-Android)
-
-[Features](#features) · [Install](#install) · [Build](#build) · [Docs](#docs) · [Legal](#license-and-trademarks)
+[**Website**](https://xejarque.github.io/nexus-android/) · [Download](https://github.com/xejarque/nexus-android/releases) · [Features](#features) · [Build](#build) · [Legal](#license-and-trademarks)
 
 </div>
 
----
+MeshtaCore works with stock Meshtastic firmware and with MeshCore companion radios over Bluetooth. It does more
+when the radio runs [Meshtacore](https://xejarque.github.io/meshtacore-firmware/) or
+[ZephtaCore](https://xejarque.github.io/ZephtaCore/). Version **2.8.526**, Android 8.0+ (API 26), application ID
+`io.github.xejarque.meshtacore`. The interface comes in seven themes.
 
-Jentastic is a fork of [Meshtastic-Android](https://github.com/meshtastic/Meshtastic-Android), maintained by
-**derpyspike**. It works with stock Meshtastic firmware and shows more when the radio runs **Nexus** firmware.
-Version **2.8.525**, Android 8.0+ (API 26), application ID `io.github.xejarque.meshtacore`.
+It is maintained by xejarque and based on Jentastic, by derpyspike, which is a fork of
+[Meshtastic-Android](https://github.com/meshtastic/Meshtastic-Android).
 
 > [!NOTE]
-> Meshtastic® is a registered trademark of Meshtastic LLC. Jentastic is an independent community project. It is
-> **not affiliated with or endorsed by** Meshtastic LLC. Based on Meshtastic-Android, Copyright (c) Meshtastic LLC,
-> modified 2026 by derpyspike, and distributed under the GNU GPL v3 or later.
+> Meshtastic® is a registered trademark of Meshtastic LLC. MeshtaCore is an independent community project. It is
+> **not affiliated with or endorsed by** Meshtastic LLC or MeshCore. Based on Meshtastic-Android, Copyright (c)
+> Meshtastic LLC, and on Jentastic, modified in 2026, and distributed under the GNU GPL v3 or later.
 
 ## Features
 
-| | Area | What you get |
-| :-: | :--- | :--- |
-| 💬 | **Chat** | RSSI/SNR, relay, hops, frequency error and coding rate on every received message, plus the full ACK relay list. |
-| 📡 | **Nodes** | Relay and signal details, firmware badges, infrastructure and JenCore filters, packet counts. |
-| 📊 | **Traffic** | Channels, Ports, Nodes and Relays tabs, with per-`relay_node` RSSI, SNR and frequency error. |
-| 🧭 | **Requests** | Zero-hop broadcast traceroute, and traceroute or position requests on a channel you pick. |
-| 🛰️ | **JenCore** | Command console, trace/ping, raw packet log and a filterable MeshCore contact list. |
-| 📁 | **Files and vault** | XModem transfers and a `/nexus.bin` vault viewer. |
-| 🗺️ | **Map** | All nodes / Meshtastic / JenCore filter. |
-| 🖥️ | **Desktop** | The same app for Linux, with tray, notifications and a status bridge for bars. |
+| Area | What it adds to the official app |
+| :--- | :--- |
+| **Two networks** | Switch between Meshtastic (MT) and MeshCore (MC). MeshCore companion radios connect over Bluetooth. |
+| **Chat** | Signal, hops, relay, frequency error and coding rate on each message, message routes on a map, MeshCore replies and reactions, scheduled messages, GIFs and an SOS alert (off by default; it does not replace emergency services). |
+| **Packets** | Live Meshtastic, MeshCore and RNode traffic, decoded when you hold the key, with statistics. |
+| **Routes** | Ping, manual routes and traces through chosen repeaters. |
+| **Repeaters** | Log in over the air, read status and history, change settings. |
+| **Console** | 496 documented commands: 350 for Meshtacore and 146 for ZephtaCore. |
+| **Fleet** | Reports, vault and settings of several Meshtacore nodes, and firmware update checks with SHA-256. |
+| **Wardrive** | Record which repeaters answer and where. Export to CSV or GeoJSON. |
+| **Virtual companion** | Use a Meshtacore node as a MeshCore radio through its RAW tunnel. |
+| **My panel** | Your nodes with the figures you choose. |
 
-Details for each: **[feature guide](guide/features.md)**.
+Details for each: **[feature guide](guide/features.md)**. What changed: **[releases](https://github.com/xejarque/nexus-android/releases)**.
+
+GIFs come from GIPHY, which sees your IP address. You can turn automatic loading off.
+
+## Compatible radios
+
+| Firmware | What works |
+| :--- | :--- |
+| Meshtastic | The whole MT network, plus signal diagnostics |
+| Meshtacore | MT and MC with one radio, console, vault and RAW tunnel |
+| ZephtaCore companion | As a MeshCore radio, over Bluetooth |
+| MeshCore companion | The MC network, over Bluetooth only |
 
 ## Install
 
-Get the APK and `SHA256SUMS` from [Releases](https://github.com/derpyspike/nexus-android/releases), or
-[build it](guide/building.md). It installs next to the official Meshtastic app.
+Get the APK and `SHA256SUMS` from [Releases](https://github.com/xejarque/nexus-android/releases), or
+[build it](guide/building.md). It installs next to the official Meshtastic app. It is not on Google Play or F-Droid.
 
 ```shell
 sha256sum -c SHA256SUMS --ignore-missing
@@ -67,14 +75,24 @@ nix develop
 | :--- | :--- |
 | [Features](guide/features.md) | Every fork feature in detail |
 | [Building](guide/building.md) | Nix and plain Gradle builds, checks, release signing, GitHub Actions, versioning |
-| [Desktop](guide/desktop.md) | Running on Linux, tray, status bridge, Waybar, packaging state |
+| [Releases](guide/releases.md) | How a version is published |
+| [Desktop](guide/desktop.md) | The Linux app, which has no published binaries and keeps the Jentastic name |
 | [Reference](guide/reference.md) | Database changes and known limitations |
 | [Developer docs](docs/en/developer/) | Architecture and contribution notes, mostly from upstream |
+
+## Related projects
+
+- [Meshtacore](https://xejarque.github.io/meshtacore-firmware/). Firmware. It starts from Meshtastic and adds MeshCore on the same radio, commands over the air and tools for remote nodes.
+- [ZephtaCore](https://xejarque.github.io/ZephtaCore/). Firmware. It starts from ZephCore, compatible with MeshCore, and adds Meshtastic. It can host a BBS inside the repeater.
+- [RemoteTerm](https://xejarque.github.io/Remote-Terminal-for-MeshCore/). Web server. Leave the radio at home and use it from the browser. This fork understands both firmwares.
+- [ZephBBS](https://xejarque.github.io/zephbbs-app/). Graphical app for the BBS over radio: boards, mail and games. It has a demo in the browser.
+- [zbbs](https://xejarque.github.io/zephbbs-cli/). The same BBS from a terminal window.
 
 ## License and trademarks
 
 - **GPL-3.0-or-later**; see [LICENSE](LICENSE). The source for the published APKs is this repository.
-- Based on Meshtastic-Android, Copyright (c) Meshtastic LLC and contributors. Modified 2026 by derpyspike.
-- Meshtastic® is a registered trademark of Meshtastic LLC, used here only to describe compatibility. Jentastic is
+- Based on Meshtastic-Android, Copyright (c) Meshtastic LLC and contributors, and on Jentastic by derpyspike.
+  Modified in 2026.
+- Meshtastic® is a registered trademark of Meshtastic LLC, used here only to describe compatibility. MeshtaCore is
   not affiliated with or endorsed by the Meshtastic project.
 - Third-party licenses are listed in the app under **Settings → About → Acknowledgements**.

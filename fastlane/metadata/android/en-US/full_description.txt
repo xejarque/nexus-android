@@ -1,13 +1,13 @@
-Jentastic is an unofficial community client for Meshtastic® off-grid LoRa mesh radios. It is a fork of the open-source Meshtastic-Android app with extra diagnostics for the Nexus and JenCore firmware lines: per-packet signal details, traffic statistics, relay information and a raw packet log.
+MeshtaCore is an unofficial community client for Meshtastic® off-grid LoRa mesh radios. It is a fork of the open-source Meshtastic-Android app, based on Jentastic, that also works with MeshCore radios and adds diagnostics for the Meshtacore firmware: per-packet signal details, traffic statistics, relay information and a raw packet log.
 
 <b>Not the official app</b>
 
-Jentastic is an independent community project. It is not affiliated with or endorsed by the Meshtastic project or Meshtastic LLC. Meshtastic® is a registered trademark of Meshtastic LLC. For the official app and project, visit <a href="https://meshtastic.org">meshtastic.org</a>.
+MeshtaCore is an independent community project. It is not affiliated with or endorsed by the Meshtastic project or Meshtastic LLC. Meshtastic® is a registered trademark of Meshtastic LLC. For the official app and project, visit <a href="https://meshtastic.org">meshtastic.org</a>.
 
-<b>Source code and issues</b>
+<b>Source code</b>
 
-Jentastic is free software under the GNU GPL v3 or later. Source code and the issue tracker:
-<a href="https://github.com/derpyspike/nexus-android">https://github.com/derpyspike/nexus-android</a>
+MeshtaCore is free software under the GNU GPL v3 or later. Source code:
+<a href="https://github.com/xejarque/nexus-android">https://github.com/xejarque/nexus-android</a>
 
 Based on Meshtastic-Android, Copyright (c) Meshtastic LLC:
 <a href="https://github.com/meshtastic/Meshtastic-Android">https://github.com/meshtastic/Meshtastic-Android</a>

@@ -1,4 +1,4 @@
-# Jentastic feature guide
+# MeshtaCore feature guide
 
 [← Back to the README](../README.md)
 
@@ -31,7 +31,7 @@ bounds-checked and every failure path returns “absent”, so stock firmware, t
 frames cannot break the receive pipeline.
 
 - Chat shows `Δf -123 Hz` and `CR 7` only when present.
-- With Nexus 2.8.301 or later, chat, the node list, traceroutes, the signal screen and the JenCore packet log
+- With Nexus 2.8.301 or later, chat, the node list, traceroutes, the signal screen and the MeshCore packet log
   also show the **spreading factor and TIER detector** a packet arrived on: `SF7`, or `SF8 · tier 3` on a TIER
   side detector. A value outside SF5-12 or tier 0-3 is shown as its raw byte in red. Wardrive stores it too,
   exports it (`rx_sf_tier`, `sf`, `tier`) and adds an **SF/tier filter** to the session map.
@@ -71,10 +71,10 @@ The chat bubble includes the same detail inline; the delivery popup shows it ove
 > firmware keeps a real forward-path list internally in `PacketHistory.relayed_by`, but does not expose it to
 > the phone.
 
-#### JenCore metadata
+#### MeshCore metadata
 
-When Nexus bridges a JenCore/MeshCore frame, the chat diagnostics row adds an **MC** marker and the
-JenCore fields the firmware carries: route (`flood`/`direct`/`T-flood`/`T-direct`), hash width (`1B`/`2B`/`3B`),
+When Nexus bridges a MeshCore frame, the chat diagnostics row adds an **MC** marker and the
+MeshCore fields the firmware carries: route (`flood`/`direct`/`T-flood`/`T-direct`), hash width (`1B`/`2B`/`3B`),
 path hops, region slot when known, relay (`0xAB12` or the last path hash), payload type, and the path tail
 as whole public-key prefixes (marked with `…` when the firmware truncated it). RSSI, SNR, Δf and CR keep
 showing alongside them.
@@ -82,7 +82,7 @@ showing alongside them.
 #### Meshview packet lookup
 
 - A **View on Meshview** action opens `https://meshview.meshtastic.es/packet/<packet id>` for a chat message
-  (message actions sheet) and for every Meshtastic packet row in the debug log. Bridged JenCore messages and
+  (message actions sheet) and for every Meshtastic packet row in the debug log. Bridged MeshCore messages and
   raw tunnel frames do not get the action, because a Meshtastic Meshview has no entry for them.
 - The instance is configurable in the debug panel's settings (gear icon): enter any `http`/`https` root, and the
   app appends `/packet/<id>`. A blank or invalid URL hides both actions.
@@ -100,10 +100,10 @@ showing alongside them.
 - The infrastructure filter is **“Only infrastructure”** (replacing upstream's “Exclude infrastructure”).
 - Unknown nodes use `No NodeInfo XXXX` names.
 - Recent Wi-Fi/network devices keep **8** entries instead of 3.
-- Filters include **Only JenCore nodes** and a per-role filter (uncheck a role to hide it).
+- Filters include **Only MeshCore nodes** and a per-role filter (uncheck a role to hide it).
 - Each node keeps a lifetime **packet count** and a **today** count (resets at UTC midnight), shown in the
   node row and available as **Total packets** / **Packets today** sort orders.
-- **Settings → Node list → Reset packet counters** zeroes those counts for every node (the JenCore flag is kept).
+- **Settings → Node list → Reset packet counters** zeroes those counts for every node (the MeshCore flag is kept).
 - Node rows and node details show a **`2.8+` / `2.7` firmware badge** beside the `!nodeid` from firmware
   metadata, or `2.8+` when the node number matches the `crc32(public_key)` canonical rule before metadata arrives.
 - Node detail shows total/today packets plus **pie charts** for per-port and per-channel counts, and position
@@ -190,23 +190,23 @@ the SNR this node measured and the SNR the other one measured, where known.
 </details>
 
 <details>
-<summary><b>🛰️ JenCore, files and vault</b></summary>
+<summary><b>🛰️ MeshCore, files and vault</b></summary>
 
 The **Nexus/Oxi/MeshCore** tab in the bottom navigation (called JenCore before 2.8.507) has these parts:
 
 - **RAW mode** (top of Commands): **Check RAW mode** sends `/nexus-local FEATURES` and shows whether the radio
   passes raw frames to the app, with the time of the answer. If the radio says RAW is off, a dialog offers
   `/nexus-local FEATURES RAW ON`, and `/nexus-local SAVE` (ticked by default) so it survives a reboot. SAVE writes
-  every current Nexus setting, not only RAW. Nothing is sent until you confirm. RAW also needs JenCore on.
+  every current Nexus setting, not only RAW. Nothing is sent until you confirm. RAW also needs MeshCore on.
 - When no raw frame has arrived for 15 minutes, or none ever, **Packets** and **Contacts** show a notice with
   the same check button.
 - **Commands** runs local commands on the radio via `/nexus-local JC ...`: Status, Identity, Stats, Discover,
   Neighbors and Contacts. **Trace / Ping** takes a 1-, 2- or 4-byte trace and a typed hex hash/path. **Pick from
   contacts** opens a searchable list of the MeshCore contacts heard through the raw tunnel (newest first), plus
-  any node of the node list marked JenCore that has a key, and fills in the key prefix at the chosen size. Input
+  any node of the node list marked MeshCore that has a key, and fills in the key prefix at the chosen size. Input
   that is not valid hex is rejected instead of being cleaned up. Replies arrive in the Nexus channel
   conversation.
-- **Packets** merges converted-to-Meshtastic JenCore packets with the firmware's raw `JRAW` tunnel frames
+- **Packets** merges converted-to-Meshtastic MeshCore packets with the firmware's raw `JRAW` tunnel frames
   (enable with **Check RAW mode**, or `/nexus FEATURES RAW_TUNNEL ON` on the radio). JRAW frames are only
   accepted from the connected radio itself. Each card shows:
   - the packet type as a coloured badge, where it came from (Converted, Raw MeshCore, Raw RNode) and the time;
@@ -225,7 +225,7 @@ The **Nexus/Oxi/MeshCore** tab in the bottom navigation (called JenCore before 2
   they follow the search and filters: total, time span, packets per hour, average RSSI and SNR, how many channel
   messages were readable, a bar per hour for the last 24 hours, and breakdowns by packet type, repeaters passed,
   channel, last repeater before you, most active senders, route, hash size, SF/tier and source. The app keeps the newest
-  500 raw frames and 5000 converted packets, so on a busy mesh the figures cover less than a day.
+  1000 raw frames and 5000 converted packets, so on a busy mesh the figures cover less than a day.
 - **Contacts** lists MeshCore ADVERT contacts, grouped by type (repeaters, rooms, chat, sensors). Search by name
   or public key, filter by type or **Direct only**, and sort by last heard, name or signal. Each row shows a
   short key id, hop count and signal (RSSI coloured by quality), plus labels for the routing hash width
@@ -235,7 +235,7 @@ The **Nexus/Oxi/MeshCore** tab in the bottom navigation (called JenCore before 2
 - **OxiMesh nodes** answer the same commands with `OM` where Nexus writes `JT` (`OM UPTIME: ...`). The app reads
   both, so fleet rows, masks, RAW mode, lists, groups and reports work for OxiMesh nodes too, and each OxiMesh answer
   is labelled "OxiMesh". The reply text is shown exactly as it arrived.
-- In the channel conversation, a bridged JenCore message's path shows each hash with its name when exactly one known
+- In the channel conversation, a bridged MeshCore message's path shows each hash with its name when exactly one known
   key fits it (`path 1a2b Hill → 3c4d`); the relay hash gets its name the same way.
 - When the raw tunnel also heard a bridged channel message (same text, within 2 minutes), the chat row uses the raw
   copy: the **whole path** instead of the firmware's tail, its hash width, the **region name** when it is a known one,
@@ -262,7 +262,7 @@ The **Nexus/Oxi/MeshCore** tab in the bottom navigation (called JenCore before 2
     base readings) and **Neighbours** (the nodes it hears directly, newest first, with SNR and how long ago, up to 11
     per answer). Readings the app cannot decode are flagged in red, not hidden.
   - Not included yet: room server posts, and telling the node the way back (so its answers flood).
-- **Trace** (expand a repeater or room contact, then **Trace**; or type a path in the Commands tab). The app builds the
+- **Trace** (expand a repeater or room contact, then **Trace**; or type a path under **Trace a path** in the Companion tab). The app builds the
   MeshCore TRACE itself and sends it through the raw tunnel, so it works like Manage: RAW mode on, MeshCore frequency.
   A contact trace goes out along the reversed advert path, through the node, and home the way the advert came; with no
   path it is a one-hop ping. Every repeater on the way adds the SNR it heard the frame with, and the page fills in each
@@ -289,7 +289,7 @@ The **Nexus/Oxi/MeshCore** tab in the bottom navigation (called JenCore before 2
   16- or 32-byte key.
 - **Files** lists the radio's file manifest, downloads files over XModem, and uploads a phone file to a remote
   path. The **Vault** card downloads or opens `/nexus.bin` and shows the decoded Nexus vault: version, CRC,
-  feature and filter masks, rate limits, aliases, macros, split/multi-SF, RNode/JenCore settings, regions and
+  feature and filter masks, rate limits, aliases, macros, split/multi-SF, RNode/MeshCore settings, regions and
   flood limits. Secrets are shown only as set/not set, never printed.
 
 #### Wardrive: walk test
@@ -314,7 +314,7 @@ name is not in the file either.
 
 The Connections screen shows each radio you have connected to with its short-name badge and long name, also while
 you are disconnected. Every radio has its own node database, and the app looks the badges up in the active one, so
-upstream loses them once it switches to the empty default database. Jentastic remembers each radio's own number,
+upstream loses them once it switches to the empty default database. MeshtaCore remembers each radio's own number,
 short name and long name from the last time it saw them live, and fills them in when the live lookup has nothing.
 The name reads as the long name with the radio's Bluetooth (or network) name in parentheses, like
 `Jenny Base (Meshtastic_1a2b)`. A live name always wins, so a renamed radio updates the next time you connect. Serial ports are left out, since a
@@ -353,7 +353,7 @@ the payload; the firmware's own security/authorisation rules still apply.
 
 #### Reply cards
 
-Commands and their replies always stay in the Nexus channel conversation. Node details and the JenCore
+Commands and their replies always stay in the Nexus channel conversation. Node details and the MeshCore
 **Commands** tab also show them as **Nexus replies** cards: the command, when it was sent, and what came back.
 
 - A reply is matched to the command it quotes. A message that quotes nothing joins the newest command its sender
@@ -390,7 +390,7 @@ Open it from the **Nexus** tab, or from **Nexus config** in a node's Nexus comma
 
 #### Nexus tab
 
-The last tab of the JenCore screen gathers everything Nexus:
+The last tab of the MeshCore screen gathers everything Nexus:
 
 - **Channel in use.** Commands go out on the channel chosen under Settings → **Nexus channel**. "Automatic" is the
   first channel named Jenny, else Nexus. A chosen channel the radio does not have is reported, never replaced.
@@ -461,7 +461,7 @@ the phone; the screen warns when the node says it is off and offers to turn it o
 
 #### Virtual MeshCore companion
 
-JenCore tab → **Companion**. A MeshCore chat node that lives in the app, with the app's own MeshCore identity (the
+MeshCore tab → **Companion**. A MeshCore chat node that lives in the app, with the app's own MeshCore identity (the
 same one remote admin uses). The connected radio is only its antenna through the raw tunnel, so RAW mode must be on;
 while the phone is disconnected the companion is offline and DMs sent to it then are lost.
 
@@ -496,7 +496,7 @@ while the phone is disconnected the companion is offline and DMs sent to it then
 
 #### Packets: protocols, views and details
 
-JenCore tab → **Packets**.
+MeshCore tab → **Packets**.
 
 - **Protocol switch:** All, Meshtastic (ordinary packets from the packet log), MeshCore (converted and raw) or RNode.
   Type chips follow the protocol: MeshCore payload types, Reticulum packet types or Meshtastic ports.
@@ -521,7 +521,7 @@ JenCore tab → **Packets**.
 - Messages: a hint on an empty conversation list, and "Not connected: connect a radio to send" over a greyed-out box.
 - Nexus home groups its tools (Monitor, Configure, Automate, Other); a command's "waiting" turns into "no reply" by
   itself; reports with a table or chart hide the raw text behind **Show raw**.
-- The JenCore tab row scrolls. Companion: a card points to the Me tab until a name is set; failed DMs get
+- The MeshCore tab row scrolls. Companion: a card points to the Me tab until a name is set; failed DMs get
   **Send again**.
 
 #### Interface polish (2.8.519)
@@ -580,14 +580,14 @@ JenCore tab → **Packets**.
 
 #### MeshCore settings, no Commands tab, new Files view (2.8.523)
 
-- **JenCore screen tabs** are now Companion, Packets, Files, Nexus. The Commands tab is gone:
+- **MeshCore screen tabs** are now Companion, Packets, Files, Nexus. The Commands tab is gone:
   - What the app's own companion does (discovery, contacts, traces) stays in **Companion**. **Trace a path** (hashes
     typed by hand) moved there, next to the two discovery buttons.
   - The firmware's `JC PING`, `DISCOVER`, `NEIGHBORS` and `CONTACTS` buttons were dropped; the Nexus command line
     still sends them.
   - The RAW mode card was dropped. The "no raw frames lately" notice with its **Check** button is still shown above
     Companion and Packets, and RAW is a switch in **Nexus → Features**.
-- **Nexus → Configure → MeshCore** reads and changes a node's JenCore settings (`/nexus JENCORE …`), for the connected
+- **Nexus → Configure → MeshCore** reads and changes a node's MeshCore settings (`/nexus JENCORE …`), for the connected
   radio, one node, a group or everyone:
   - **Status:** on/off, counters (heard, duplicates, relayed, contacts), advert name, hybrid syncword.
   - **Switches:** MeshCore, Relay, Hybrid syncword, Trace alert, Block traces / pings / discovery. With one status
@@ -606,7 +606,7 @@ JenCore tab → **Packets**.
 
 #### Update check (2.8.524)
 
-- **The app can ask GitHub whether a newer Jentastic exists.** It is off until you say yes: the first start after
+- **The app can ask GitHub whether a newer MeshtaCore exists.** It is off until you say yes: the first start after
   installing 2.8.524 asks once, **Turn on** or **No thanks**. Nothing is fetched before that answer.
 - **When it is on**, the app asks `api.github.com` for the newest release of `xejarque/nexus-android` at most once
   a day, when the app is opened. GitHub sees the IP address and the app version, as with any web request; nothing
@@ -717,8 +717,8 @@ and is not sent late; one up to five minutes late is still sent.
 <details>
 <summary><b>🗺️ Map</b></summary>
 
-- **JenCore nodes** draw with a green halo on both map engines so they stand apart from Meshtastic nodes.
-- The map filter sheet's node section has **All nodes / Meshtastic / JenCore** chips; choosing one hides the other
+- **MeshCore nodes** draw with a green halo on both map engines so they stand apart from Meshtastic nodes.
+- The map filter sheet's node section has **All nodes / Meshtastic / MeshCore** chips; choosing one hides the other
   mesh from the map (and the camera mesh view).
 
 </details>
@@ -766,19 +766,18 @@ each turn reports the previous shot (`none`/`miss`/`hit`/`sunk<len>`/`win`) and 
 <details>
 <summary><b>🎨 Branding and identity</b></summary>
 
-- Every user-visible app-identity string says **Jentastic**, including permissions, onboarding, notifications,
-  desktop tray text, share subjects, the widget label and the in-app About screen.
+- Every user-visible app-identity string says **MeshtaCore**, including permissions, onboarding, notifications,
+  share subjects, the widget label and the in-app About screen.
 - App-identity strings were updated in all bundled locales; ecosystem references to Meshtastic devices, firmware,
   networks and the community are intentionally kept, because they describe compatible hardware/protocols rather
   than this app's name.
-- The launcher, splash, notification, widget and desktop icons use a new lavender **J** mark. Vector, PNG, ICO,
-  ICNS and tray assets are all replaced.
+- The Android launcher uses the MeshtaCore mark. The desktop app keeps the icons and the name it had in Jentastic.
 - The About footer carries the GPL attribution, the Meshtastic® trademark statement and a clear non-affiliation
   statement. The copyright notice is `translatable="false"` so every locale shows the same legal text.
 - Generated placeholder node names are **`No NodeInfo XXXX`**. Legacy `Meshtastic XXXX` / `Jentastic XXXX` names
   are normalised on read.
 - Export filenames, discovery reports and the HUD image title use the Jentastic name.
 - The launcher label in debug builds is still the upstream per-flavor `Fdroid Debug` / `Google Debug` overlay;
-  release builds show **Jentastic**.
+  release builds show **MeshtaCore**.
 
 </details>
