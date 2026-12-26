@@ -42,7 +42,7 @@ release APK is left unsigned, so it can never carry the public debug key.
 
 `.github/workflows/nexus-release.yml` is manual-only (`workflow_dispatch`). It builds
 `:androidApp:assembleFdroidRelease`, verifies the APK signature, then publishes the universal and per-ABI APKs
-with `SHA256SUMS` to a GitHub Release. It refuses to reuse an existing tag; `version_code` is optional and normally left empty.
+with `SHA256SUMS` to a GitHub Release. It refuses to reuse an existing tag, and publishes only if `nexus-tests.yml` passes.
 Configure the four `NEXUS_*` secrets (`NEXUS_KEYSTORE_BASE64`, `NEXUS_KEYSTORE_PASSWORD`, `NEXUS_KEY_ALIAS`,
 `NEXUS_KEY_PASSWORD`). No Google Play, Maps, Firebase or Datadog secrets are used.
 
@@ -51,5 +51,5 @@ Configure the four `NEXUS_*` secrets (`NEXUS_KEYSTORE_BASE64`, `NEXUS_KEYSTORE_P
 Fork versions append two digits to the upstream line: `2.8.4` → `2.8.400`, `2.8.401`, … The current
 version is `VERSION_NAME_BASE` in [`config.properties`](../config.properties). `versionCode` is `JENTASTIC_VERSION_CODE` in the same file: one fixed number per release, raised by
 at least one each time, so the squashed public branch and the full history build the same code. `VERSION_CODE` in
-the environment (or the workflow's `version_code` input) still overrides it; without either, the code falls back to
+the environment still overrides it; without either, the code falls back to
 the git commit count plus `VERSION_CODE_OFFSET`.

@@ -19,10 +19,6 @@ on:
         description: 'Release version name (e.g. 2.8.425). Defaults to VERSION_NAME_BASE in config.properties.'
         required: false
         type: string
-      version_code:
-        description: 'Android versionCode. Leave empty to use JENTASTIC_VERSION_CODE from config.properties, the fixed code of this release.'
-        required: false
-        type: string
       draft:
         description: 'Create the GitHub release as a draft'
         required: false
@@ -44,10 +40,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release-fdroid:
-    name: F-Droid release
+  # Seconds, so a release with missing notes or an old version does not wait for the tests to say so.
+  preflight:
+    name: Check version and release notes
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,8 +56,25 @@ jobs:
       - name: Check version and release notes
         env:
           INPUT_VERSION: ${{ inputs.version }}
-          INPUT_VERSION_CODE: ${{ inputs.version_code }}
-        run: python3 scripts/nexus-release.py check "$INPUT_VERSION" --code "$INPUT_VERSION_CODE"
+        run: python3 scripts/nexus-release.py check "$INPUT_VERSION"
+
+  tests:
+    needs: preflight
+    permissions:
+      contents: read
+    uses: ./.github/workflows/nexus-tests.yml
+    secrets: inherit
+
+  release-fdroid:
+    name: F-Droid release
+    needs: tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Gradle Setup
         uses: ./.github/actions/gradle-setup
@@ -71,17 +87,12 @@ jobs:
         shell: bash
         env:
           INPUT_VERSION: ${{ inputs.version }}
-          INPUT_VERSION_CODE: ${{ inputs.version_code }}
         run: |
           set -euo pipefail
           version="${INPUT_VERSION:-$(sed -n 's/^VERSION_NAME_BASE=//p' config.properties)}"
           tag="nexus-v${version}"
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
             echo "::error::Invalid release version '$version' (expected e.g. 2.8.425)."
-            exit 1
-          fi
-          if [[ -n "$INPUT_VERSION_CODE" && ! "$INPUT_VERSION_CODE" =~ ^[1-9][0-9]{0,9}$ ]]; then
-            echo "::error::Invalid version code '$INPUT_VERSION_CODE' (expected a positive integer)."
             exit 1
           fi
           # A release is immutable: rebuilding under an existing tag would put new binaries on old source.
@@ -92,8 +103,6 @@ jobs:
           {
             echo "VERSION_NAME=$version"
             echo "RELEASE_TAG=$tag"
-            # resolveVersionInfo() reads VERSION_CODE before falling back to the commit count.
-            if [[ -n "$INPUT_VERSION_CODE" ]]; then echo "VERSION_CODE=$INPUT_VERSION_CODE"; fi
           } >> "$GITHUB_ENV"
           echo "Building F-Droid release $version as tag $tag"
 

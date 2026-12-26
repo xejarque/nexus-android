@@ -48,6 +48,11 @@ ofrezcan: descargan el APK, comprueban su SHA-256 y abren el instalador de Andro
 El workflow se para antes de compilar si faltan las notas, si conservan el `TODO`, si la versión o el `versionCode` no
 superan a los de la última etiqueta `nexus-v*` o si la etiqueta ya existe.
 
+Después pasa los tests (`nexus-tests.yml`) y, si fallan, no publica nada. Los mismos tests corren en cada push a `nexus`.
+
+El `versionCode` sale siempre de `JENTASTIC_VERSION_CODE` en `config.properties`; no se puede dar a mano, porque la
+siguiente release se compara con lo que guarda la etiqueta.
+
 ## Qué se publica
 
 APK universal, `arm64-v8a` y `armeabi-v7a` del sabor F-Droid, con `SHA256SUMS` y certificado de procedencia. El sabor

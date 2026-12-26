@@ -92,10 +92,11 @@ def prepare(version):
     print(f"{current} -> {version}, versionCode {code}. Now write {notes.relative_to(ROOT)}")
 
 
-def check(version, code):
+def check(version):
     config = (ROOT / CONFIG).read_text(encoding="utf-8")
     version = version or value(config, "VERSION_NAME_BASE")
-    code = int(code or value(config, "JENTASTIC_VERSION_CODE"))
+    # Only the code in config.properties: it is what the tag keeps, so what the next release is compared with.
+    code = int(value(config, "JENTASTIC_VERSION_CODE"))
     problems = []
     notes = ROOT / NOTES / f"{version}.md"
     if not notes.is_file():
@@ -119,14 +120,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("prepare").add_argument("version", type=version_arg)
-    checking = commands.add_parser("check")
-    checking.add_argument("version", nargs="?")
-    checking.add_argument("--code", help="versionCode, when it does not come from config.properties")
+    commands.add_parser("check").add_argument("version", nargs="?")
     args = parser.parse_args()
     if args.command == "prepare":
         prepare(args.version)
     else:
-        check(args.version, args.code)
+        check(args.version)
 
 
 if __name__ == "__main__":
