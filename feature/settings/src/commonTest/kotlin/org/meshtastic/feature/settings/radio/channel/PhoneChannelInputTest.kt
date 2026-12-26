@@ -16,8 +16,13 @@
  */
 package org.meshtastic.feature.settings.radio.channel
 
+import okio.ByteString.Companion.decodeHex
 import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.PhoneChannel
+import org.meshtastic.core.model.util.getChannelUrl
+import org.meshtastic.proto.ChannelSet
+import org.meshtastic.proto.ChannelSettings
+import org.meshtastic.proto.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -37,6 +42,44 @@ class PhoneChannelInputTest {
         assertTrue(newPhoneChannels(MeshProfile.MESHTASTIC, "club", "YWJj").isEmpty())
         assertTrue(newPhoneChannels(MeshProfile.MESHCORE, "", "").isEmpty())
     }
+
+    @Test
+    fun aSecondaryWithoutAKeyTakesThePrimarysFromALinkThatNamesIt() {
+        val primary = settings("", "11".repeat(16))
+        val link = link(listOf(primary, settings("club", "")), shouldAdd = false)
+
+        assertEquals("11".repeat(16), newPhoneChannels(MeshProfile.MESHTASTIC, "", link).single().keyHex)
+    }
+
+    @Test
+    fun aChannelUnderAnUnencryptedPrimaryStaysUnencryptedOnPurpose() {
+        val link = link(listOf(settings("", ""), settings("club", "")), shouldAdd = false)
+
+        assertEquals("00", newPhoneChannels(MeshProfile.MESHTASTIC, "", link).single().keyHex)
+    }
+
+    @Test
+    fun aChannelWithoutAKeyIsRefusedWhenThePrimaryIsNotKnown() {
+        val link = link(listOf(settings("club", "")), shouldAdd = true)
+
+        assertTrue(newPhoneChannels(MeshProfile.MESHTASTIC, "", link).isEmpty())
+    }
+
+    private fun settings(name: String, pskHex: String) = ChannelSettings.Builder()
+        .also {
+            it.name = name
+            it.psk = pskHex.decodeHex()
+        }
+        .build()
+
+    private fun link(settings: List<ChannelSettings>, shouldAdd: Boolean) = ChannelSet.Builder()
+        .also {
+            it.settings = settings
+            it.lora_config = Config.LoRaConfig.Builder().build()
+        }
+        .build()
+        .getChannelUrl(shouldAdd = shouldAdd)
+        .toString()
 
     @Test
     fun aSharedLinkReadsBackAsTheSameChannel() {

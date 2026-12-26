@@ -43,6 +43,56 @@ class RadioCommandCatalogTest {
     }
 
     @Test
+    fun `arguments are declared in the order the firmware reads them`() {
+        RADIO_COMMANDS.forEach { command ->
+            val marked = PLACEHOLDER.findAll(command.template).map { it.groupValues[1] }.toList()
+
+            assertEquals(marked, command.params.map { it.key }, command.id)
+        }
+    }
+
+    @Test
+    fun `an argument after a blank optional one gives no line as it would take its place`() {
+        val fsk = command("mtc_fsk")
+
+        assertNull(fsk.line(mapOf("bitrate" to "50", "preamble" to "16")))
+        assertTrue(fsk.leavesGap(mapOf("bitrate" to "50", "preamble" to "16")))
+        assertEquals("/mtcl FSK 50 25", fsk.line(mapOf("bitrate" to "50", "deviation" to "25")))
+        assertFalse(fsk.leavesGap(mapOf("bitrate" to "50", "deviation" to "25")))
+        assertNull(command("mtc_flrc").line(mapOf("bitrate" to "650", "cr" to "2", "preamble" to "16")))
+        assertFalse(command("mtc_skey").leavesGap(mapOf("key" to "abc")), "a required blank is not a gap")
+    }
+
+    @Test
+    fun `the spaces inside a password are kept`() {
+        assertEquals("set prv.key two  spaces", command("zc_prv_key_set").line(mapOf("value" to "two  spaces")))
+        assertEquals("/mtcl ADDCH my  club", command("mtc_addch").line(mapOf("name" to "my  club")))
+    }
+
+    @Test
+    fun `a refusal signed by meshtacore is told apart`() {
+        listOf(
+            "MESHTACORE: Invalid Preamble (6-1024)",
+            "MESHTACORE: Usage - TX [ON|OFF]",
+            "MESHTACORE: SAVE failed. Previous vault preserved.",
+            "MESHTACORE: node 'abc' not found",
+            "MESHTACORE: DELNODE Error - Node 'abc' not found",
+            "MESHTACORE CONVOLUTIONAL: usage CONVOLUTIONAL [ON [8|9]|OFF]",
+            "MESHTACORE: Unknown command 'FOO'",
+            "MESHTACORE: NIGN list full (64)",
+        )
+            .forEach { assertTrue(isFailureReply(it), it) }
+        listOf(
+            "MESHTACORE: INVALID NULL ACTIVE",
+            "MESHTACORE: Status sent (no traffic)",
+            "MESHTACORE: AirTag Beacon DISABLED",
+            "MESHTACORE STATS:\nrxSeen 4 (fld:1 dir:1 dup:1 drop:1)",
+            "> Invalidated",
+        )
+            .forEach { assertFalse(isFailureReply(it), it) }
+    }
+
+    @Test
     fun `every menu has commands`() {
         val used = RADIO_COMMANDS.map { it.category }.toSet()
 

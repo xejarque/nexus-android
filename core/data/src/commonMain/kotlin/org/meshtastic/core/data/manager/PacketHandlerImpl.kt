@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.core.data.manager
 
 import co.touchlab.kermit.Logger
@@ -42,6 +59,7 @@ import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.MeshLog
 import org.meshtastic.core.model.MessageStatus
 import org.meshtastic.core.model.NodeAddress
+import org.meshtastic.core.model.PhoneChannelNumbers
 import org.meshtastic.core.model.RadioNotConnectedException
 import org.meshtastic.core.model.util.toOneLineString
 import org.meshtastic.core.model.util.toPIIString
@@ -547,14 +565,23 @@ class PacketHandlerImpl(
 
     override fun rearmSendAckTimeouts() {
         scope.handledLaunch {
-            packetRepository.value.getEnroutePackets().forEach { persisted ->
+            // Nothing acknowledges a channel kept on the phone: without an echo a text stays sent, it did not fail.
+            val packets =
+                packetRepository.value.getEnroutePackets().filterNot {
+                    PhoneChannelNumbers.isPhoneChannel(it.packet.channel)
+                }
+            packets.forEach { persisted ->
                 val remaining = persisted.packet.time + SEND_ACK_TIMEOUT.inWholeMilliseconds - nowMillis
                 scheduleSendAckTimeout(
                     PersistedStatusTarget.DataPacket(persisted.id),
                     remaining.milliseconds.coerceAtLeast(REARM_GRACE),
                 )
             }
-            packetRepository.value.getEnrouteReactions().forEach { persisted ->
+            val reactions =
+                packetRepository.value.getEnrouteReactions().filterNot {
+                    PhoneChannelNumbers.isPhoneChannel(it.reaction.channel)
+                }
+            reactions.forEach { persisted ->
                 val remaining = persisted.reaction.timestamp + SEND_ACK_TIMEOUT.inWholeMilliseconds - nowMillis
                 scheduleSendAckTimeout(
                     PersistedStatusTarget.Reaction(persisted.id),

@@ -14,12 +14,32 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.feature.settings.channel
 
 import androidx.lifecycle.ViewModel
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.koin.core.annotation.KoinViewModel
 import org.meshtastic.core.common.util.CommonUri
 import org.meshtastic.core.model.util.toChannelSet
@@ -37,6 +57,9 @@ import org.meshtastic.proto.ChannelSet
 import org.meshtastic.proto.ChannelSettings
 import org.meshtastic.proto.Config
 import org.meshtastic.proto.LocalConfig
+
+/** What to change in the radio's channel slots; null when there is nothing to write. */
+typealias ChannelSlotsEdit = (List<ChannelSettings>) -> List<ChannelSettings>?
 
 @KoinViewModel
 class ChannelViewModel(
@@ -104,13 +127,21 @@ class ChannelViewModel(
         }
     }
 
-    /** Writes one entry per radio slot, so channels keep their numbers. */
-    fun writeSlots(slots: List<ChannelSettings>) {
-        safeLaunch(tag = "writeSlots") {
-            snackbarManager.reportingChannelUpdateFailure(retry = { writeSlots(slots) }) {
-                writeChannelSlots(slots, radioController, radioConfigRepository)
+    private val slotEdits = Mutex()
+
+    /**
+     * Applies [edit] to the radio's slots, one entry per slot so channels keep their numbers. Edits run one at a time,
+     * each on the result of the one before, and a retry works on the slots of that moment.
+     */
+    fun editSlots(edit: ChannelSlotsEdit) {
+        safeLaunch(tag = "editSlots") {
+            snackbarManager.reportingChannelUpdateFailure(retry = { editSlots(edit) }) {
+                slotEdits.withLock {
+                    val slots = edit(radioConfigRepository.channelSetFlow.first().settings) ?: return@withLock
+                    writeChannelSlots(slots, radioController, radioConfigRepository)
+                    analytics.trackAction("channel_update", mapOf("num_channels" to slots.size))
+                }
             }
-            analytics.trackAction("channel_update", mapOf("num_channels" to slots.size))
         }
     }
 

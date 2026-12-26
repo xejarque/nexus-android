@@ -44,6 +44,7 @@ import org.meshtastic.core.model.MessageStatus
 import org.meshtastic.core.model.NexusFeatureMask
 import org.meshtastic.core.model.NodeAddress
 import org.meshtastic.core.model.PhoneChannel
+import org.meshtastic.core.model.isKeyedContact
 import org.meshtastic.core.model.nexus.nexusChannelIndex
 import org.meshtastic.core.repository.CompanionSendResult
 import org.meshtastic.core.repository.ConnectionStateProvider
@@ -97,8 +98,8 @@ class PhoneChannelRepositoryImpl(
      */
     private val readPackets = LinkedHashSet<Pair<Int, Int>>()
 
-    /** Packet ids of the MeshCore texts sent, by channel key and text: repeats name no packet id. */
-    private val sentTexts = LinkedHashMap<Pair<String, String>, Int>()
+    /** Packet ids of the MeshCore texts sent, by the companion's message id: repeats name no packet id. */
+    private val sentTexts = LinkedHashMap<String, Int>()
 
     override val state: StateFlow<PhoneChannelsState> =
         combine(companion.data, radioConfigRepository.channelSetFlow, nodeRepository.myNodeInfo, features) {
@@ -159,7 +160,8 @@ class PhoneChannelRepositoryImpl(
         val channel = CompanionChannel(name.trim(), pskHex.lowercase())
         val psk = channel.keyHex.decodeHexOrNull()
         val validName = channel.name.encodeUtf8().size in 1..MAX_NAME_BYTES
-        if (!validName || psk == null || psk.size > MAX_PSK_BYTES) return false
+        // An empty PSK means "the primary's key" on a radio and there is no primary here; "00" is no encryption.
+        if (!validName || psk == null || psk.size == 0 || psk.size > MAX_PSK_BYTES) return false
         var added = false
         companion.updatePhoneChannels { phone ->
             added = phone.meshtastic.none { it.name == channel.name && it.keyHex == channel.keyHex }
@@ -222,13 +224,27 @@ class PhoneChannelRepositoryImpl(
         val text = packet.bytes?.utf8()?.trim()
         if (text == null || packet.dataType != PortNum.TEXT_MESSAGE_APP.value || packet.emoji != 0) return false
         nameTheCompanion()
-        sentTexts[channel.keyHex to text] = packet.id
-        if (sentTexts.size > SENT_LIMIT) sentTexts.remove(sentTexts.keys.first())
         return when (companion.sendChannel(channel.keyHex, text)) {
-            CompanionSendResult.SENT -> true
+            CompanionSendResult.SENT -> {
+                rememberSent(channel.keyHex, text, packet.id)
+                true
+            }
+
             CompanionSendResult.NOT_SENT -> throw PacketQueueRejectedException("Phone channel text")
+
             else -> false
         }
+    }
+
+    /** The companion stores a text before handing back, so our newest one with these words is this one. */
+    private fun rememberSent(keyHex: String, text: String, packetId: Int) {
+        val conversation = CompanionConversation.channel(keyHex)
+        val message =
+            companion.data.value.messages.lastOrNull {
+                it.outgoing && it.conversation == conversation && it.text == text
+            } ?: return
+        sentTexts[message.id] = packetId
+        if (sentTexts.size > SENT_LIMIT) sentTexts.remove(sentTexts.keys.first())
     }
 
     /** MeshCore channel texts start with the writer's name; without one of its own the companion takes the node's. */
@@ -253,6 +269,10 @@ class PhoneChannelRepositoryImpl(
     private suspend fun mark(packetId: Int, status: MessageStatus) {
         val repository = packetRepository.value
         repository.findPacketsWithId(packetId).forEach { repository.updateMessageStatus(it, status) }
+        repository
+            .findReactionsWithId(packetId)
+            .filter { it.status != MessageStatus.RECEIVED }
+            .forEach { repository.updateReaction(it.copy(status = status)) }
     }
 
     // ---- receiving ----
@@ -283,19 +303,22 @@ class PhoneChannelRepositoryImpl(
                 it.profile == MeshProfile.MESHCORE && it.keyHex == keyHex && it.listed
             } ?: return
         if (message.outgoing) {
-            sentTexts[keyHex to message.text]?.let { mark(it, MessageStatus.DELIVERED) }
+            sentTexts[message.id]?.let { mark(it, MessageStatus.DELIVERED) }
         } else {
             dataHandler.value.rememberDataPacket(received(message, channel), myNodeNum)
         }
     }
 
     private fun received(message: CompanionMessage, channel: PhoneChannel): DataPacket {
-        val sender = announce(message.sender?.takeIf { it.isNotBlank() } ?: UNKNOWN_SENDER)
+        val senderId = announce(message.sender?.takeIf { it.isNotBlank() } ?: UNKNOWN_SENDER)
         val identity = "${channel.keyHex}|${message.timestamp}|${message.sender}|${message.text}"
         val packet = DataPacket(NodeAddress.ID_BROADCAST, channel.number, message.text)
-        packet.from = NodeAddress.numToDefaultId(sender)
+        packet.from = senderId
         packet.id = identity.encodeUtf8().crc32().toInt().let { if (it == 0) 1 else it }
-        packet.time = nowMillis
+        // The writer's clock, as on a MeshCore radio: reactions name a message by it. It may be off, so a live SOS
+        // says by itself that it is one.
+        packet.time = if (message.timestamp > 0) message.timestamp * MILLIS_PER_SECOND else nowMillis
+        packet.isLiveAlert = true
         packet.rssi = message.rssi
         packet.snr = message.snr ?: packet.snr
         packet.hopStart = message.hops ?: 0
@@ -306,11 +329,20 @@ class PhoneChannelRepositoryImpl(
 
     /**
      * MeshCore channel texts carry a name and no key, so their writer gets a node that cannot be written to, the same
-     * one a companion radio's channel senders get.
+     * one a companion radio's channel senders get. A writer who is already a contact is filed under it instead.
+     *
+     * Returns the id their messages are filed under.
      */
-    private fun announce(name: String): Int {
+    private fun announce(name: String): String {
         val num = MESHCORE_NODE_PREFIX or (name.encodeUtf8().crc32().toInt() and NODE_HASH_MASK)
-        if (nodeManager.nodeDBbyNodeNum[num] == null) {
+        val existing = nodeManager.nodeDBbyNodeNum[num]
+        // A name two contacts share says nothing about which of them wrote; an ignored sender stays ignored.
+        val contact =
+            nodeManager.nodeDBbyNodeNum.values
+                .singleOrNull { it.isKeyedContact && it.user.long_name == name + MESHCORE_SUFFIX }
+                ?.takeUnless { existing?.isIgnored == true }
+        if (contact != null) return contact.user.id.ifEmpty { NodeAddress.numToDefaultId(contact.num) }
+        if (existing == null) {
             val user =
                 User.Builder()
                     .also {
@@ -322,11 +354,12 @@ class PhoneChannelRepositoryImpl(
                     .build()
             nodeManager.handleReceivedUser(num, user)
         }
-        return num
+        return NodeAddress.numToDefaultId(num)
     }
 
     private companion object {
         const val SETTLE_MS = 3_000L
+        const val MILLIS_PER_SECOND = 1_000L
         const val SENT_LIMIT = 64
         const val READ_LIMIT = 256
         const val DEFAULT_HOP_LIMIT = 3

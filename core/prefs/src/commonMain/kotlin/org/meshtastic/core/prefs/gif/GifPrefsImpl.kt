@@ -47,7 +47,8 @@ class GifPrefsImpl(private val dataStore: UiDataStore, private val scope: Applic
     }
 
     private companion object {
-        const val AUTO_LOAD_BY_DEFAULT = true
+        // Loading a GIF shows Giphy the phone's address, and anyone on a channel can send one.
+        const val AUTO_LOAD_BY_DEFAULT = false
         val KEY_AUTO_LOAD = booleanPrefsKey("gif-auto-load")
         val KEY_USER_API_KEY = stringPrefsKey("giphy-user-api-key")
     }

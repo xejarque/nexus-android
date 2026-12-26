@@ -17,8 +17,11 @@
 package org.meshtastic.core.data.observer
 
 import co.touchlab.kermit.Logger
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -103,18 +106,29 @@ class MeshCoreObserverImpl(
     private suspend fun send(packet: RawTunnelPacket) = lock.withLock {
         val settings = _settings.value
         if (!settings.enabled || !settings.isValid) return@withLock
-        safeCatching {
+        val failure = failureOf {
             val open = session?.takeIf { it.isConnected } ?: reconnect(settings) ?: return@withLock
             val format = messages ?: return@withLock
             format.packet(packet)?.let { open.publish(format.packetsTopic, it) }
         }
-            .onFailure {
-                // Only the class: broker errors can quote the address or the credentials.
-                Logger.w { "MeshCore observer: publish failed (${it::class.simpleName})" }
-                disconnect()
-                retryAt = now() + RETRY_AFTER_MILLIS
-                _state.value = ObserverState.FAILED
-            }
+        if (failure != null) {
+            // Only the class: broker errors can quote the address or the credentials.
+            Logger.w { "MeshCore observer: publish failed (${failure::class.simpleName})" }
+            disconnect()
+            retryAt = now() + RETRY_AFTER_MILLIS
+            _state.value = ObserverState.FAILED
+        }
+    }
+
+    /**
+     * What [block] failed with. A broker that does not answer in time counts too: that timeout is a cancellation, and
+     * letting it out would end the only coroutine that reads the queue.
+     */
+    private suspend inline fun failureOf(block: () -> Unit): Throwable? = try {
+        safeCatching(block).exceptionOrNull()
+    } catch (e: TimeoutCancellationException) {
+        currentCoroutineContext().ensureActive()
+        e
     }
 
     @Suppress("ReturnCount")
@@ -155,12 +169,12 @@ class MeshCoreObserverImpl(
         val format = messages
         session = null
         messages = null
-        safeCatching {
+        failureOf {
             if (open.isConnected && format != null) {
                 open.publish(format.statusTopic, format.status(online = false, nowMillis = now()), retain = true)
             }
-            open.close()
         }
+        failureOf { open.close() }
     }
 
     private fun identity(): MeshCoreIdentity? = store.identity()?.let {

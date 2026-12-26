@@ -77,6 +77,15 @@ class GiphyClientTest {
     }
 
     @Test
+    fun aRepeatedResultIsOfferedOnce() = runTest {
+        val body = """{"data":[{"id":"JgWZYoIgjzsIQO8joZ"},{"id":"JgWZYoIgjzsIQO8joZ"}],"meta":{}}"""
+
+        val result = client(body = body).search("gato", apiKey = "key", language = "es")
+
+        assertEquals(GiphySearchResult.Found(listOf("JgWZYoIgjzsIQO8joZ")), result)
+    }
+
+    @Test
     fun anUnreadableAnswerIsUnreachable() = runTest {
         val result = client(body = "<html>").search("", apiKey = "key", language = "en")
 

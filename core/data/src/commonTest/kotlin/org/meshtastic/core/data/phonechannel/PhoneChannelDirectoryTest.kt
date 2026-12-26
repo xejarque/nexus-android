@@ -72,6 +72,17 @@ class PhoneChannelDirectoryTest {
     }
 
     @Test
+    fun aSecondarySlotWithoutAPskHoldsTheChannelWithThePrimarysKey() {
+        val primary = ChannelSettings.Builder().also { it.psk = meshtastic.keyHex.decodeHex() }.build()
+        val secondary = ChannelSettings.Builder().also { it.name = meshtastic.name }.build()
+        val channelSet = ChannelSet.Builder().also { it.settings = listOf(primary, secondary) }.build()
+
+        val listed = phoneChannels(data, channelSet, PhoneChannelRadio.NEXUS)
+
+        assertEquals(1, listed.last().radioSlot)
+    }
+
+    @Test
     fun theChannelsTheFirmwareShipsAreNotListedTwice() {
         val channels =
             listOf(

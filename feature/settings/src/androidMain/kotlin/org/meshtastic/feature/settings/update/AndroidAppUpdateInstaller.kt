@@ -83,20 +83,25 @@ private class AndroidAppUpdateSession(
                     if (status is AppUpdateStatus.Ended) close()
                 }
             }
-        ContextCompat.registerReceiver(context, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+        // Both can throw, on a full disk for one, so they come before there is a receiver to leave behind.
         session.fsync(output)
         output.close()
-        // The system adds the result to this intent, so it has to be mutable; the package keeps it inside this app.
-        val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-        val result =
-            PendingIntent.getBroadcast(
-                context,
-                id,
-                Intent(action).setPackage(context.packageName),
-                PendingIntent.FLAG_UPDATE_CURRENT or mutable,
-            )
-        session.commit(result.intentSender)
-        awaitClose { context.unregisterReceiver(receiver) }
+        ContextCompat.registerReceiver(context, receiver, IntentFilter(action), ContextCompat.RECEIVER_NOT_EXPORTED)
+        try {
+            // The system adds the result to this intent, so it has to be mutable; the package keeps it in this app.
+            val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+            val result =
+                PendingIntent.getBroadcast(
+                    context,
+                    id,
+                    Intent(action).setPackage(context.packageName),
+                    PendingIntent.FLAG_UPDATE_CURRENT or mutable,
+                )
+            session.commit(result.intentSender)
+            awaitClose()
+        } finally {
+            context.unregisterReceiver(receiver)
+        }
     }
         .flowOn(ioDispatcher)
 

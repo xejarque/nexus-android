@@ -82,10 +82,12 @@ private fun ChannelSet.meshCoreSlot(keyHex: String): Int? = slotWhere { slot ->
 private fun ChannelSet.meshtasticSlot(name: String, psk: ByteString): Int? {
     val loraConfig = lora_config ?: Channel.default.loraConfig
     val key = MeshtasticChannelCrypto.expandedKey(psk)
+    // As the firmware does it: a secondary channel with no PSK uses the primary's.
+    val primaryPsk = settings.firstOrNull()?.psk ?: ByteString.EMPTY
     return slotWhere { slot ->
         slot.name.meshProfileOfChannelName() == MeshProfile.MESHTASTIC &&
             Channel(slot, loraConfig).name == name &&
-            MeshtasticChannelCrypto.expandedKey(slot.psk) == key
+            MeshtasticChannelCrypto.expandedKey(if (slot.psk.size == 0) primaryPsk else slot.psk) == key
     }
 }
 

@@ -42,7 +42,8 @@ internal object MeshtasticPhoneCodec {
     /** Null when the packet does not fit on air. [channel]'s key is its PSK as configured. */
     @Suppress("ReturnCount")
     fun encrypt(packet: DataPacket, channel: PhoneChannel, myNodeNum: Int, hopLimit: Int): MeshPacket? {
-        val psk = channel.keyHex.decodeHexOrNull() ?: return null
+        // An empty PSK was never chosen as "no encryption" (that is "00"), so nothing goes out in clear for it.
+        val psk = channel.keyHex.decodeHexOrNull()?.takeIf { it.size > 0 } ?: return null
         val data =
             Data.Builder()
                 .also {

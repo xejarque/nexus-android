@@ -648,13 +648,17 @@ class MeshDataHandlerImpl(
         )
     }
 
-    /** Only a recent SOS rings: one that waited in the radio's queue for hours is history, not an alarm. */
+    /**
+     * Only a recent SOS rings: one that waited in the radio's queue for hours is history, not an alarm. A packet with
+     * no time counts as recent, since missing a real SOS is worse than ringing late.
+     */
     private fun isSosAlarm(dataPacket: DataPacket): Boolean = meshCoreToolsPrefs.sosEnabled.value &&
         dataPacket.text?.let(MeshCoreSos::isSos) == true &&
-        nowMillis - dataPacket.time < SOS_ALARM_WINDOW_MS
+        (dataPacket.isLiveAlert || dataPacket.time == 0L || nowMillis - dataPacket.time < SOS_ALARM_WINDOW_MS)
 
     private suspend fun soundSos(dataPacket: DataPacket, contactKey: String) {
-        if (packetRepository.value.getContactSettings(contactKey).isMuted) return
+        val nodeMuted = nodeManager.getNodeById(dataPacket.from.orEmpty())?.isMuted == true
+        if (nodeMuted || packetRepository.value.getContactSettings(contactKey).isMuted) return
         serviceNotifications.showAlertNotification(
             contactKey,
             getSenderName(dataPacket),

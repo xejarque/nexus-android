@@ -45,23 +45,38 @@ import dev.mokkery.mock
 import dev.mokkery.verify
 import dev.mokkery.verify.VerifyMode
 import dev.mokkery.verifySuspend
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
+import okio.ByteString.Companion.decodeHex
 import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.ContactSettings
+import org.meshtastic.core.model.MeshCoreFrameParser
+import org.meshtastic.core.model.PhoneChannel
+import org.meshtastic.core.model.RawTunnelKind
+import org.meshtastic.core.model.RawTunnelPacket
 import org.meshtastic.core.repository.ActiveConversationTracker
 import org.meshtastic.core.repository.ConnectionStateProvider
 import org.meshtastic.core.repository.CustomEmojiPrefs
 import org.meshtastic.core.repository.HomoglyphPrefs
+import org.meshtastic.core.repository.JenCoreRawRepository
 import org.meshtastic.core.repository.MessagingController
 import org.meshtastic.core.repository.PacketRepository
+import org.meshtastic.core.repository.PhoneChannelRadio
+import org.meshtastic.core.repository.PhoneChannelRepository
+import org.meshtastic.core.repository.PhoneChannelsState
 import org.meshtastic.core.repository.QuickChatActionRepository
 import org.meshtastic.core.repository.RadioConfigRepository
 import org.meshtastic.core.repository.UiPrefs
@@ -152,30 +167,90 @@ class MessageViewModelTest {
 
         every { quickChatActionRepository.getAllActions() } returns MutableStateFlow(emptyList())
 
-        viewModel =
-            MessageViewModel(
-                savedStateHandle = savedStateHandle,
-                nodeRepository = nodeRepository,
-                radioConfigRepository = radioConfigRepository,
-                quickChatActionRepository = quickChatActionRepository,
-                connectionStateProvider = connectionStateProvider,
-                messagingController = messagingController,
-                packetRepository = packetRepository,
-                sendMessageUseCase = sendMessageUseCase,
-                customEmojiPrefs = customEmojiPrefs,
-                homoglyphEncodingPrefs = homoglyphPrefs,
-                filterPrefs = filterPrefs,
-                uiPrefs = uiPrefs,
-                meshNotificationManager = meshNotificationManager,
-                activeConversationTracker = activeConversationTracker,
-                messageTranslationService = messageTranslationService,
-                snackbarManager = snackbarManager,
-                jenCoreRawRepository = EmptyJenCoreRawRepository(),
-                phoneChannelRepository =
-                mock<org.meshtastic.core.repository.PhoneChannelRepository> {
-                    every { state } returns MutableStateFlow(org.meshtastic.core.repository.PhoneChannelsState())
-                },
+        viewModel = createViewModel()
+    }
+
+    private fun createViewModel(
+        jenCoreRawRepository: JenCoreRawRepository = EmptyJenCoreRawRepository(),
+        phoneChannels: PhoneChannelsState = PhoneChannelsState(),
+        computeDispatcher: CoroutineDispatcher = testDispatcher,
+    ) = MessageViewModel(
+        savedStateHandle = savedStateHandle,
+        nodeRepository = nodeRepository,
+        radioConfigRepository = radioConfigRepository,
+        quickChatActionRepository = quickChatActionRepository,
+        connectionStateProvider = connectionStateProvider,
+        messagingController = messagingController,
+        packetRepository = packetRepository,
+        sendMessageUseCase = sendMessageUseCase,
+        customEmojiPrefs = customEmojiPrefs,
+        homoglyphEncodingPrefs = homoglyphPrefs,
+        filterPrefs = filterPrefs,
+        uiPrefs = uiPrefs,
+        meshNotificationManager = meshNotificationManager,
+        activeConversationTracker = activeConversationTracker,
+        messageTranslationService = messageTranslationService,
+        snackbarManager = snackbarManager,
+        jenCoreRawRepository = jenCoreRawRepository,
+        phoneChannelRepository =
+        mock<PhoneChannelRepository> { every { state } returns MutableStateFlow(phoneChannels) },
+        computeDispatcher = computeDispatcher,
+    )
+
+    /** A radio that heard "Hill: hola" on a channel whose key only the phone has. */
+    private class HeardOnPhoneChannel : JenCoreRawRepository by EmptyJenCoreRawRepository() {
+        override fun observePackets(limit: Int): Flow<List<RawTunnelPacket>> {
+            val frame = PHONE_CHANNEL_FRAME.decodeHex()
+            return flowOf(
+                listOf(
+                    RawTunnelPacket(
+                        uuid = "heard",
+                        logUuid = null,
+                        receivedDate = HEARD_AT,
+                        kind = RawTunnelKind.MESHCORE,
+                        sequence = 1,
+                        frame = frame,
+                        meshCore = MeshCoreFrameParser.parse(frame),
+                        rssi = -90,
+                        snr = 5f,
+                        frequencyError = null,
+                        codingRate = null,
+                        fromNum = 1,
+                        channel = 0,
+                    ),
+                ),
             )
+        }
+    }
+
+    private val phoneChannel =
+        PhoneChannelsState(
+            channels = listOf(PhoneChannel(number = 100, name = "Private", keyHex = PHONE_CHANNEL_KEY, usable = true)),
+            radio = PhoneChannelRadio.NEXUS,
+        )
+
+    @Test
+    fun testEchoesOpenTheChannelsThePhoneKeeps() = runTest {
+        val viewModel = createViewModel(HeardOnPhoneChannel(), phoneChannel)
+
+        backgroundScope.launch { viewModel.meshCoreEchoes.collect {} }
+        runCurrent()
+
+        assertNotNull(viewModel.meshCoreEchoes.value.find("hola", HEARD_AT, "Private"))
+    }
+
+    @Test
+    fun testEchoesAreDecryptedOffTheMainDispatcher() = runTest {
+        val compute = StandardTestDispatcher(TestCoroutineScheduler())
+        val viewModel = createViewModel(HeardOnPhoneChannel(), phoneChannel, compute)
+
+        backgroundScope.launch { viewModel.meshCoreEchoes.collect {} }
+        runCurrent()
+        assertNull(viewModel.meshCoreEchoes.value.find("hola", HEARD_AT, "Private"))
+
+        compute.scheduler.runCurrent()
+        runCurrent()
+        assertNotNull(viewModel.meshCoreEchoes.value.find("hola", HEARD_AT, "Private"))
     }
 
     @AfterTest
@@ -461,5 +536,10 @@ class MessageViewModelTest {
 
     private companion object {
         val POLL_INTERVAL = 10.milliseconds
+        const val HEARD_AT = 1_796_150_000_000L
+        const val PHONE_CHANNEL_KEY = "00112233445566778899aabbccddeeff"
+
+        /** A zero-hop `GRP_TXT` reading "Hill: hola", sealed with [PHONE_CHANNEL_KEY]. */
+        const val PHONE_CHANNEL_FRAME = "1500a8a9999b868b05c15de2c7340cc09205920f47"
     }
 }

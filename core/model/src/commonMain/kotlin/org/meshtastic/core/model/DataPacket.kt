@@ -34,6 +34,7 @@
 package org.meshtastic.core.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import okio.ByteString
 import okio.ByteString.Companion.toByteString
 import org.meshtastic.core.common.util.nowMillis
@@ -106,6 +107,8 @@ data class DataPacket(
     var ackProofStatus: Int = 0,
     /** Network resolved when this message was received. Legacy packets may omit it. */
     var meshProfile: MeshProfile? = null,
+    /** The radio handed this over as an alert heard just now, whatever [time] says. Not stored. */
+    @Transient var isLiveAlert: Boolean = false,
 ) {
 
     /** Parsed JenCore metadata, or null for an ordinary Meshtastic packet. */

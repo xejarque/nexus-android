@@ -34,7 +34,10 @@ import org.meshtastic.proto.ChannelSettings
 
 private const val MESHCORE_KEY_SIZE = 16
 private const val MESHTASTIC_KEY_SIZE = 32
-private val MESHTASTIC_KEY_SIZES = setOf(0, 1, MESHCORE_KEY_SIZE, MESHTASTIC_KEY_SIZE)
+private val MESHTASTIC_KEY_SIZES = setOf(1, MESHCORE_KEY_SIZE, MESHTASTIC_KEY_SIZE)
+
+/** The one byte PSK that stands for no encryption. */
+private val NO_ENCRYPTION_PSK = byteArrayOf(0).toByteString()
 private val HEX_KEY = Regex("^[0-9a-fA-F]{32}$")
 
 /** A channel to keep on the phone: its network, name and key as hex. */
@@ -61,14 +64,27 @@ private fun fromMeshCoreLink(link: String): List<NewPhoneChannel> =
     }
 
 /** A link holds a whole channel set; its unnamed channels only mean something together with a LoRa preset. */
-private fun fromMeshtasticLink(link: String): List<NewPhoneChannel> = runCatching {
-    CommonUri.parse(link).toChannelSet()
+private fun fromMeshtasticLink(link: String): List<NewPhoneChannel> {
+    val channelSet = runCatching { CommonUri.parse(link).toChannelSet() }.getOrNull() ?: return emptyList()
+    // Only a link that replaces the whole set says which channel is primary; one that adds carries no LoRa settings.
+    val primary = channelSet.settings.firstOrNull()?.takeIf { channelSet.lora_config != null }
+    return channelSet.settings
+        .filter { it.name.isNotEmpty() }
+        .mapNotNull { settings ->
+            pskOf(settings, primary)?.let { NewPhoneChannel(MeshProfile.MESHTASTIC, settings.name, it.hex()) }
+        }
 }
-    .getOrNull()
-    ?.settings
-    .orEmpty()
-    .filter { it.name.isNotEmpty() }
-    .map { NewPhoneChannel(MeshProfile.MESHTASTIC, it.name, it.psk.hex()) }
+
+/**
+ * The PSK [settings] is used with: as in the firmware, a secondary channel with none takes the [primary]'s. Null when
+ * that primary is not known, since keeping the channel without a key would send in clear what its members cannot read.
+ */
+private fun pskOf(settings: ChannelSettings, primary: ChannelSettings?): ByteString? = when {
+    settings.psk.size > 0 -> settings.psk
+    primary == null -> null
+    primary.psk.size > 0 -> primary.psk
+    else -> NO_ENCRYPTION_PSK
+}
 
 private fun meshCore(name: String, key: String): NewPhoneChannel? = when {
     key.isEmpty() -> NewPhoneChannel(MeshProfile.MESHCORE, name, meshCoreKeyFor(name).hex())

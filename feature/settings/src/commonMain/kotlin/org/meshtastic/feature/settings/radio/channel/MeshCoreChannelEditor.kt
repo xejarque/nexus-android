@@ -32,22 +32,40 @@ import org.meshtastic.core.resources.channel_invalid
 import org.meshtastic.core.resources.meshcore_channel_exists
 import org.meshtastic.core.resources.meshcore_channels_full
 import org.meshtastic.core.ui.util.rememberShowToastResource
+import org.meshtastic.feature.settings.channel.ChannelSlotsEdit
 import org.meshtastic.proto.ChannelSet
 import org.meshtastic.proto.ChannelSettings
 
-/** Writes MeshCore channels into the radio's channel slots. */
+/**
+ * Writes MeshCore channels into the radio's channel slots. [channels] is what the screen shows; each change is worked
+ * out by [edit] on the slots as they are when its turn comes, so two quick ones never take the same slot.
+ */
 internal class MeshCoreChannelEditor(
     val channels: List<ChannelSettings>,
-    private val write: (List<ChannelSettings>) -> Unit,
+    private val edit: (ChannelSlotsEdit) -> Unit,
     private val refuse: (MeshCoreChannelRefusal) -> Unit,
     private val capacity: Int = CHANNEL_REPLACEMENT_SLOT_COUNT,
+    private val maxNameBytes: Int = SHORT_NAME_BYTES,
 ) {
-    fun add(name: String, key: ByteString = meshCoreKeyFor(name)) {
-        when (val result = channels.adding(meshCoreChannelSettings(name, key), capacity)) {
-            is MeshCoreChannelAdd.Write -> write(result.settings)
-            MeshCoreChannelAdd.AlreadyOnRadio -> refuse(MeshCoreChannelRefusal.ALREADY_ON_RADIO)
-            MeshCoreChannelAdd.NoFreeSlot -> refuse(MeshCoreChannelRefusal.NO_FREE_SLOT)
+    /** Whether the radio shown already has the channel called [name]. */
+    fun holds(name: String): Boolean = channels.holds(name, maxNameBytes)
+
+    /** Without a [key], [name] gets its own; a private channel is not made again under a name the radio has. */
+    fun add(name: String, key: ByteString? = null) {
+        val channel = meshCoreChannelSettings(name, key ?: meshCoreKeyFor(name), maxNameBytes)
+        edit { slots ->
+            val taken = key == null && slots.holds(name, maxNameBytes)
+            when (val result = if (taken) MeshCoreChannelAdd.AlreadyOnRadio else slots.adding(channel, capacity)) {
+                is MeshCoreChannelAdd.Write -> result.settings
+                MeshCoreChannelAdd.AlreadyOnRadio -> refused(MeshCoreChannelRefusal.ALREADY_ON_RADIO)
+                MeshCoreChannelAdd.NoFreeSlot -> refused(MeshCoreChannelRefusal.NO_FREE_SLOT)
+            }
         }
+    }
+
+    private fun refused(reason: MeshCoreChannelRefusal): List<ChannelSettings>? {
+        refuse(reason)
+        return null
     }
 
     /** Adds the channel of a `meshcore://channel/add` link, however it was typed or scanned. */
@@ -58,7 +76,10 @@ internal class MeshCoreChannelEditor(
 
     /** The first slot is the radio's primary channel, which cannot be removed. */
     fun remove(index: Int) {
-        if (index > 0) write(channels.freeingSlot(index))
+        val shown = channels.getOrNull(index)
+        if (index > 0 && shown != null) {
+            edit { slots -> if (slots.getOrNull(index) == shown) slots.freeingSlot(index) else null }
+        }
     }
 }
 
@@ -72,16 +93,18 @@ internal enum class MeshCoreChannelRefusal {
 internal fun rememberMeshCoreChannelEditor(
     channelSet: ChannelSet,
     capacity: Int,
-    write: (List<ChannelSettings>) -> Unit,
+    maxNameBytes: Int,
+    edit: (ChannelSlotsEdit) -> Unit,
 ): MeshCoreChannelEditor {
     val scope = rememberCoroutineScope()
     val showToast = rememberShowToastResource()
-    val currentWrite by rememberUpdatedState(write)
-    return remember(channelSet, capacity) {
+    val currentEdit by rememberUpdatedState(edit)
+    return remember(channelSet, capacity, maxNameBytes) {
         MeshCoreChannelEditor(
             channels = channelSet.settings,
             capacity = capacity,
-            write = { slots -> currentWrite(slots) },
+            maxNameBytes = maxNameBytes,
+            edit = { change -> currentEdit(change) },
             refuse = { refusal ->
                 val message =
                     when (refusal) {

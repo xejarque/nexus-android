@@ -34,7 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,7 +91,7 @@ fun RepeaterAdminDialog(
     val history by remember(keyHex) { viewModel.history(keyHex) }.collectAsStateWithLifecycle(emptyList())
     var usable by remember(keyHex) { mutableStateOf(true) }
     val ready = identity is AdminIdentity.Ready
-    LaunchedEffect(ready, keyHex) { if (ready) usable = viewModel.open(contact) }
+    SideEffect(ready, keyHex) { if (ready) usable = viewModel.open(contact) }
     val actions =
         AdminActions(
             onTrust = { viewModel.trust(keyHex) },

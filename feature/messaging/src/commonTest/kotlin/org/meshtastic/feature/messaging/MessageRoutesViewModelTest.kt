@@ -16,8 +16,21 @@
  */
 package org.meshtastic.feature.messaging
 
+import dev.mokkery.MockMode
+import dev.mokkery.mock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import okio.ByteString.Companion.decodeHex
 import org.meshtastic.core.model.MeshLog
+import org.meshtastic.core.model.MessageRoute
+import org.meshtastic.core.repository.RadioController
+import org.meshtastic.core.testing.FakeMeshLogRepository
 import org.meshtastic.proto.Data
 import org.meshtastic.proto.FromRadio
 import org.meshtastic.proto.MeshPacket
@@ -35,6 +48,30 @@ class MessageRoutesViewModelTest {
         val routes = routesReported(repeated, packetId = 1)
 
         assertEquals(listOf(listOf("aa"), listOf("bb")), routes.map { it.relays })
+    }
+
+    @Test
+    fun `routes are read off the collector's dispatcher`() = runTest {
+        val compute = StandardTestDispatcher(TestCoroutineScheduler())
+        val viewModel =
+            MessageRoutesViewModel(
+                meshLogRepository = FakeMeshLogRepository(),
+                jenCoreRawRepository = EmptyJenCoreRawRepository(),
+                radioController = mock<RadioController>(MockMode.autofill),
+                computeDispatcher = compute,
+            )
+        val seen = mutableListOf<Map<Int, List<MessageRoute>>>()
+
+        // Not backgroundScope: its context carries this test's scheduler, which the other dispatcher rejects.
+        val collector = CoroutineScope(StandardTestDispatcher(testScheduler))
+        collector.launch { viewModel.routesByPacket.toList(seen) }
+        runCurrent()
+        assertEquals(emptyList(), seen)
+
+        compute.scheduler.runCurrent()
+        runCurrent()
+        assertEquals(listOf(emptyMap()), seen)
+        collector.cancel()
     }
 
     private fun report(packet: String, path: String): MeshLog {

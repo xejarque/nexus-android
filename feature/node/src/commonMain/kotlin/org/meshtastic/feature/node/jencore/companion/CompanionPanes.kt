@@ -27,7 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -101,7 +101,7 @@ private fun CompanionContactList(onOpenChat: (String) -> Unit, viewModel: Compan
 private fun OpenNamedConversation(viewModel: CompanionViewModel, onOpenChat: (String) -> Unit) {
     val opened by viewModel.open.collectAsStateWithLifecycle()
     val openChat by rememberUpdatedState(onOpenChat)
-    LaunchedEffect(opened) {
+    SideEffect(opened) {
         opened?.let {
             viewModel.openConversation(null)
             openChat(it)

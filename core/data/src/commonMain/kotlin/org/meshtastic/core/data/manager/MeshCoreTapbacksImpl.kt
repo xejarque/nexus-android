@@ -26,7 +26,9 @@ import org.meshtastic.core.model.MeshCoreTapback
 import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.Message
 import org.meshtastic.core.model.NodeAddress
+import org.meshtastic.core.model.PhoneChannelNumbers
 import org.meshtastic.core.model.conversationProfile
+import org.meshtastic.core.repository.MeshCoreCompanionRepository
 import org.meshtastic.core.repository.MeshCoreTapbacks
 import org.meshtastic.core.repository.NodeRepository
 import org.meshtastic.core.repository.PacketRepository
@@ -38,19 +40,20 @@ class MeshCoreTapbacksImpl(
     private val packetRepository: Lazy<PacketRepository>,
     private val nodeRepository: NodeRepository,
     private val radioConfigRepository: RadioConfigRepository,
+    private val companion: MeshCoreCompanionRepository,
 ) : MeshCoreTapbacks {
     @Suppress("ReturnCount")
     override suspend fun reactionText(emoji: String, replyId: Int, contactKey: String): String? {
         if (!isMeshCore(contactKey)) return null
         val target = recent(contactKey).firstOrNull { it.packetId == replyId } ?: return null
-        return MeshCoreTapback.reactionText(emoji, target.asTarget(), isDirect(contactKey))
+        return MeshCoreTapback.reactionText(emoji, target.asTarget(contactKey), isDirect(contactKey))
     }
 
     @Suppress("ReturnCount")
     override suspend fun replyText(text: String, replyId: Int, contactKey: String): String {
         if (!isMeshCore(contactKey) || MeshCoreTapback.parse(text) is MeshCoreTapback.Reply) return text
         val target = recent(contactKey).firstOrNull { it.packetId == replyId } ?: return text
-        val reply = MeshCoreTapback.replyText(target.asTarget().author, text)
+        val reply = MeshCoreTapback.replyText(target.asTarget(contactKey).author, text)
         return if (reply.utf8Size() <= MAX_REPLY_BYTES) reply else text
     }
 
@@ -59,7 +62,7 @@ class MeshCoreTapbacksImpl(
         if (packet.meshProfile != MeshProfile.MESHCORE) return null
         val tapback = packet.text?.let(MeshCoreTapback::parse) ?: return null
         val messages = recent(contactKey)
-        val targets = messages.map { it.asTarget() }
+        val targets = messages.map { it.asTarget(contactKey) }
         return when (tapback) {
             is MeshCoreTapback.Reaction ->
                 MeshCoreTapback.findTarget(tapback, targets, isDirect(contactKey))?.let {
@@ -89,14 +92,21 @@ class MeshCoreTapbacksImpl(
         }
         .first()
 
-    private fun Message.asTarget(): MeshCoreTapback.Target {
+    private fun Message.asTarget(contactKey: String): MeshCoreTapback.Target {
         val author = if (fromLocal) nodeRepository.ourNodeInfo.value ?: node else node
         return MeshCoreTapback.Target(
-            author = author.user.long_name.removeSuffix(MESHTACORE_SUFFIX),
+            author =
+            companionName(contactKey).takeIf { fromLocal } ?: author.user.long_name.removeSuffix(MESHTACORE_SUFFIX),
             text = text,
             timestamp = (meshTime.takeIf { it > 0 } ?: receivedTime) / MILLIS_PER_SECOND,
             fromLocal = fromLocal,
         )
+    }
+
+    /** On a channel kept on the phone, what we write goes out under the virtual companion's name. */
+    private fun companionName(contactKey: String): String? {
+        val onPhone = ContactKey(contactKey).channelOrNull?.let(PhoneChannelNumbers::isPhoneChannel) == true
+        return if (onPhone) companion.data.value.profile.name.trim().ifEmpty { null } else null
     }
 
     private companion object {

@@ -18,6 +18,7 @@ package org.meshtastic.core.network.radio
 
 import okio.Buffer
 import okio.ByteString
+import org.meshtastic.core.common.util.nowMillis
 import org.meshtastic.core.model.MeshCoreChannel
 import org.meshtastic.core.model.MeshCoreCompanionPayload
 import org.meshtastic.core.model.MeshCoreFrameInfo
@@ -43,10 +44,13 @@ internal data class HeardRoute(val packetId: Int, val copy: HeardPacket) {
  * Finds every route a text came by. Companion text frames only count the hops, but the radio also logs each packet it
  * hears, path included; the copies of one packet share their payload, whichever way they came.
  */
-internal class MeshCoreHeardPackets {
+internal class MeshCoreHeardPackets(private val now: () -> Long = { nowMillis }) {
+    /** A sent text none of whose repeats has been heard yet. */
+    private class Awaited(val carries: TextCarrier, val sentAt: Long)
+
     private val recent = ArrayDeque<HeardPacket>()
     private val followed = LinkedHashMap<ByteString, Int>()
-    private val awaited = LinkedHashMap<Int, TextCarrier>()
+    private val awaited = LinkedHashMap<Int, Awaited>()
 
     /** Keeps [packet]; returns its route when it is a copy of a followed text. */
     fun heard(packet: HeardPacket): HeardRoute? = // A direct-routed packet only holds the hops it still has to make.
@@ -68,7 +72,7 @@ internal class MeshCoreHeardPackets {
 
     /** Follows the sent text [packetId]: its routes are the repeats heard from now on. */
     fun followSent(packetId: Int, carries: TextCarrier) {
-        awaited[packetId] = carries
+        awaited[packetId] = Awaited(carries, now())
         awaited.dropEldestBeyond(FOLLOWED_LIMIT)
     }
 
@@ -78,9 +82,17 @@ internal class MeshCoreHeardPackets {
         awaited.clear()
     }
 
+    /**
+     * Direct messages between the same two nodes look alike, so a copy is taken to be of the newest one and the older
+     * ones are given up: a route on the wrong message is worse than none. Repeats come within seconds, so a text stops
+     * being awaited soon after.
+     */
     private fun firstCopyOfSent(packet: HeardPacket): Int? {
-        val packetId = awaited.entries.firstOrNull { it.value(packet) }?.key ?: return null
-        awaited.remove(packetId)
+        val oldest = now() - AWAIT_MILLIS
+        awaited.values.removeAll { it.sentAt < oldest }
+        val alike = awaited.filterValues { it.carries(packet) }.keys.toList()
+        val packetId = alike.lastOrNull() ?: return null
+        alike.forEach(awaited::remove)
         follow(packet.frame.payload, packetId)
         return packetId
     }
@@ -97,6 +109,7 @@ internal class MeshCoreHeardPackets {
     private companion object {
         const val RECENT_LIMIT = 64
         const val FOLLOWED_LIMIT = 32
+        const val AWAIT_MILLIS = 30_000L
         val FLOOD_ROUTES = setOf(0, 1) // Transport flood and flood.
     }
 }

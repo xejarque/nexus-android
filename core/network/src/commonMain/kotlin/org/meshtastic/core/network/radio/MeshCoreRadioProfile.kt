@@ -16,6 +16,7 @@
  */
 package org.meshtastic.core.network.radio
 
+import co.touchlab.kermit.Logger
 import kotlinx.atomicfu.atomic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.BufferOverflow
@@ -40,6 +41,7 @@ import org.meshtastic.core.ble.MeshtasticRadioProfile
 import org.meshtastic.core.common.util.crc32
 import org.meshtastic.core.common.util.nowSeconds
 import org.meshtastic.core.model.MeshCoreChannel
+import org.meshtastic.core.model.MeshCoreSos
 import org.meshtastic.core.model.NodeAddress
 import org.meshtastic.core.model.meshCoreCompanionVersion
 import org.meshtastic.core.repository.HandshakeConstants
@@ -58,6 +60,7 @@ import org.meshtastic.proto.QueueStatus
 import org.meshtastic.proto.Routing
 import org.meshtastic.proto.ToRadio
 import org.meshtastic.proto.User
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import org.meshtastic.proto.Channel as RadioChannel
 
@@ -84,10 +87,21 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
     private val announcedSenders = mutableSetOf<Int>()
     private var self: MeshCoreCompanionCodec.Peer? = null
     private var contactsReady = false
+
+    /** True once the texts that waited in the radio are read: any later one was heard just now. */
+    private var backlogRead = false
     private var lastSendTimestamp = 0
     private var cliTag = 0
 
-    private class PendingStorage(val packetId: Int, val sender: Int, val stored: CompletableDeferred<Unit>)
+    /** A CLI line the radio has not answered: its late reply or ERROR can still arrive ahead of a later answer. */
+    private var cliUnanswered = false
+
+    private class PendingStorage(val packetId: Int, val sender: Int, val carrier: TextCarrier?) {
+        val stored = CompletableDeferred<Unit>()
+    }
+
+    /** One read of the radio's inbox; [unstored] is the text it handed to the app, if it held one. */
+    private class Fetched(val unstored: PendingStorage? = null)
 
     init {
         check(service.hasCharacteristic(rx) && service.hasCharacteristic(tx)) {
@@ -128,8 +142,11 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
             heardWaiting.receiveAsFlow().collect { wire.withLock { drainHeard(emit) } }
         }
         messageWaiting.consumeEach {
-            while (wire.withLock { contactsReady && fetchMessage(emit) }) {
+            while (true) {
                 // Release the wire between reads so outgoing texts and unsolicited events can run.
+                val fetched = wire.withLock { if (contactsReady) fetchMessage(emit) else null } ?: break
+                // The radio forgets a text once it is read, so the next one waits until this one is stored.
+                fetched.unstored?.let { unstored -> awaitStorage(unstored, emit) }
             }
         }
     }
@@ -150,17 +167,32 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
         if (!contactsReady || bytes !in 1..codec.MAX_CLI_LINE_BYTES - CLI_TAG_BYTES) return@withLock null
         cliTag++
         write(codec.runCli(cliTag, line))
-        withTimeoutOrNull(CLI_TIMEOUT) { readCliReply(cliTag) }
+        var answered = false
+        try {
+            withTimeoutOrNull(CLI_TIMEOUT) { readCliReply(cliTag).also { answered = true } }
+        } finally {
+            if (!answered) cliUnanswered = true
+        }
     }
 
     /** Replies to commands that were given up on are skipped. */
     private suspend fun readCliReply(tag: Int): String? {
         var reply: String? = null
+        var refused = false
         do {
             val frame = responses.receive()
-            val code = frame[0].toInt()
-            if (code == codec.CLI_REPLY) reply = codec.cliReply(frame, tag)
-        } while (reply == null && code != codec.ERROR)
+            when (frame[0].toInt()) {
+                codec.CLI_REPLY -> {
+                    reply = codec.cliReply(frame, tag)
+                    if (reply == null) cliUnanswered = false // The line given up on was answered after all.
+                }
+
+                codec.ERROR -> {
+                    refused = !cliUnanswered // The first ERROR belongs to the line given up on.
+                    cliUnanswered = false
+                }
+            }
+        } while (reply == null && !refused)
         return reply
     }
 
@@ -168,14 +200,26 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
 
     private suspend fun read(vararg accepted: Int): ByteArray = checkNotNull(
         withTimeoutOrNull(8.seconds) {
-            var frame: ByteArray
-            do {
-                frame = responses.receive()
-            } while (frame[0].toInt() and 0xFF !in accepted && frame[0].toInt() != codec.ERROR)
+            var frame = nextAnswer(accepted)
+            if (cliUnanswered) {
+                cliUnanswered = false
+                // An ERROR may be that CLI line's late one, in which case this command's own answer follows it.
+                if (frame[0].toInt() == codec.ERROR) {
+                    frame = withTimeoutOrNull(LATE_ANSWER_GRACE) { nextAnswer(accepted) } ?: frame
+                }
+            }
             frame
         },
     ) {
         "MeshCore Companion response timed out"
+    }
+
+    private suspend fun nextAnswer(accepted: IntArray): ByteArray {
+        var frame: ByteArray
+        do {
+            frame = responses.receive()
+        } while (frame[0].toInt() and 0xFF !in accepted && frame[0].toInt() != codec.ERROR)
+        return frame
     }
 
     private suspend fun request(frame: ByteArray, vararg accepted: Int): ByteArray {
@@ -202,6 +246,7 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
 
     private suspend fun loadConfiguration(emit: suspend (FromRadio) -> Unit) {
         contactsReady = false
+        backlogRead = false
         peers.clear()
         groups.clear()
         awaitingAck.clear()
@@ -454,7 +499,8 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
         }
     }
 
-    private suspend fun fetchMessage(emit: suspend (FromRadio) -> Unit): Boolean {
+    /** Null when the radio holds no more texts. */
+    private suspend fun fetchMessage(emit: suspend (FromRadio) -> Unit): Fetched? {
         val frame =
             request(
                 byteArrayOf(codec.SYNC_NEXT_MESSAGE.toByte()),
@@ -464,42 +510,49 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
                 codec.NO_MORE_MESSAGES,
             )
         return when (frame[0].toInt()) {
-            codec.NO_MORE_MESSAGES,
-            codec.ERROR,
-            -> false
+            codec.NO_MORE_MESSAGES -> {
+                backlogRead = true
+                null
+            }
 
-            codec.CHANNEL_DATA -> true
+            codec.ERROR -> null
 
             // Binary channel data is not part of the text inbox.
-            else -> {
-                codec.text(frame)?.let { publishText(it, emit) }
-                true
-            }
+            codec.CHANNEL_DATA -> Fetched()
+
+            else -> Fetched(codec.text(frame)?.let { publishText(it, emit) })
         }
     }
 
-    private suspend fun publishText(text: MeshCoreCompanionCodec.Text, emit: suspend (FromRadio) -> Unit) {
+    /** Hands [text] to the app; the returned entry completes once the app has stored it. */
+    private suspend fun publishText(
+        text: MeshCoreCompanionCodec.Text,
+        emit: suspend (FromRadio) -> Unit,
+    ): PendingStorage? {
         val stranger = strangerBehind(text)
-        val packet = textPacket(text, stranger) ?: return
+        val packet = textPacket(text, stranger) ?: return null
         stranger?.let { announce(it, emit) }
         drainHeard(emit)
-        val pending = PendingStorage(packet.id, packet.from, CompletableDeferred())
+        val pending = PendingStorage(packet.id, packet.from, carrierOf(text))
         storage.value = pending
-        try {
-            emit(FromRadio.Builder().also { it.packet = packet }.build())
-            check(
-                withTimeoutOrNull(15.seconds) {
-                    pending.stored.await()
-                    true
-                } == true,
-            ) {
-                "MeshCore message was not stored"
-            }
-        } finally {
-            storage.compareAndSet(pending, null)
+        emit(FromRadio.Builder().also { it.packet = packet }.build())
+        return pending
+    }
+
+    /**
+     * Waits for the app to store [pending] without holding [wire]. Slow storage must not end the session: the radio no
+     * longer holds the text, so a reconnect would not bring it back. It is not sent to the app twice either, since two
+     * writes of one text could both be stored.
+     */
+    private suspend fun awaitStorage(pending: PendingStorage, emit: suspend (FromRadio) -> Unit) {
+        val stored = withTimeoutOrNull(STORAGE_TIMEOUT) { pending.stored.await() } != null
+        storage.compareAndSet(pending, null)
+        if (!stored) {
+            Logger.w { "MeshCore message not stored after $STORAGE_TIMEOUT; reading the next one" }
+            return
         }
-        carrierOf(text)?.let { carries ->
-            heardPackets.followReceived(packet.id, carries).forEach { emitRoute(it, emit) }
+        pending.carrier?.let { carries ->
+            wire.withLock { heardPackets.followReceived(pending.packetId, carries).forEach { emitRoute(it, emit) } }
         }
     }
 
@@ -523,18 +576,29 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
     private val MeshCoreCompanionCodec.Text.writtenName: String
         get() = body.substringBefore(": ", "")
 
-    /** Our own channel text, echoed back by the radio and marked as sent or failed. */
+    /**
+     * Our own text, echoed back by the radio and marked as sent or failed. Anyone can write the marker, so a channel
+     * echo must also carry our own name, which the radio puts after it.
+     */
     private val MeshCoreCompanionCodec.Text.isLocalMirror: Boolean
-        get() = hops == 0 && snr == 0f && (body.startsWith("(>>✓) ") || body.startsWith("(>>✗) "))
+        get() {
+            val marked = body.startsWith("(>>✓) ") || body.startsWith("(>>✗) ")
+            if (hops != 0 || snr != 0f || !marked) return false
+            return senderPrefix != null || body.substringAfter(") ").startsWith("${self?.name}: ")
+        }
 
     private fun contactBehind(text: MeshCoreCompanionCodec.Text): MeshCoreCompanionCodec.Peer? {
         text.senderPrefix?.let { prefix ->
             return peers.values.singleOrNull { it.key.startsWith(prefix) }
         }
         val isMeshtastic = groups[text.channel]?.isMeshtastic == true
-        return peers.values.singleOrNull {
-            it.name.removeSuffix(" (MT)").removePrefix("MT:") == text.writtenName && it.isMeshtastic == isMeshtastic
-        }
+        val written = text.writtenName
+        // A text with no name before it would otherwise be given to a contact that has none.
+        return peers.values
+            .singleOrNull {
+                it.name.removeSuffix(" (MT)").removePrefix("MT:") == written && it.isMeshtastic == isMeshtastic
+            }
+            .takeIf { written.isNotBlank() }
     }
 
     /** The author of a channel text when they are neither us nor one of the radio's contacts. */
@@ -604,6 +668,8 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
                 it.hop_limit = if (text.hops == 0) 1 else 0
                 it.decoded = data
                 it.pki_encrypted = direct
+                // rx_time is the sender's clock, which may be off, so a live SOS says by itself that it is one.
+                if (backlogRead && MeshCoreSos.isSos(body)) it.priority = MeshPacket.Priority.ALERT
                 if (direct) peer?.let { contact -> it.public_key = contact.key }
             }
             .build()
@@ -718,6 +784,8 @@ internal class MeshCoreRadioProfile(private val service: BleService) : Meshtasti
 
     private companion object {
         val CLI_TIMEOUT = 8.seconds
+        val LATE_ANSWER_GRACE = 1.seconds
+        val STORAGE_TIMEOUT = 2.minutes
         const val CLI_TAG_BYTES = 3
         const val UNKNOWN_MT = 0x4D430002
         const val UNKNOWN_MC = 0x4D430001

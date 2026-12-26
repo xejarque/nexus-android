@@ -28,8 +28,12 @@ import org.meshtastic.proto.ChannelSettings
 private const val WRITTEN_PREFIX = "MC:"
 private val RADIO_PREFIXES = listOf("MC:", "JC:")
 
-/** A radio channel name holds 11 bytes, prefix included. */
-private const val MAX_RADIO_NAME_BYTES = 11
+/** The name a Meshtastic-protocol radio can hold: its 11 bytes, less the prefix. */
+internal const val SHORT_NAME_BYTES = 8
+
+/** A companion radio stores the name without the prefix, in a field of its own. */
+internal const val COMPANION_NAME_BYTES = 31
+
 private const val KEY_SIZE = 16
 private const val PUBLIC_CHANNEL = "Public"
 
@@ -62,12 +66,29 @@ internal fun meshCoreKeyFor(name: String): ByteString = when {
  * The key is always written out, so the radio never has to derive it from a name that may have been cut to fit its
  * slot.
  */
-internal fun meshCoreChannelSettings(name: String, key: ByteString): ChannelSettings = ChannelSettings.Builder()
+internal fun meshCoreChannelSettings(
+    name: String,
+    key: ByteString,
+    maxNameBytes: Int = SHORT_NAME_BYTES,
+): ChannelSettings = ChannelSettings.Builder()
     .also {
-        it.name = WRITTEN_PREFIX + name.takeBytes(MAX_RADIO_NAME_BYTES - WRITTEN_PREFIX.length)
+        it.name = WRITTEN_PREFIX + name.takeBytes(maxNameBytes)
         it.psk = key
     }
     .build()
+
+/**
+ * Whether these slots already have the channel called [name]. A hashtag or the public channel is known by its key; a
+ * private one has a random key, so only its name, whole or as cut to fit a slot, can tell it apart.
+ */
+internal fun List<ChannelSettings>.holds(name: String, maxNameBytes: Int = SHORT_NAME_BYTES): Boolean =
+    if (name.startsWith("#") || name.equals(PUBLIC_CHANNEL, ignoreCase = true)) {
+        val key = meshCoreKeyFor(name)
+        any { it.meshCoreName != null && it.meshCoreKey == key }
+    } else {
+        val held = setOf(name.takeBytes(maxNameBytes), name.takeBytes(SHORT_NAME_BYTES))
+        any { it.meshCoreName in held }
+    }
 
 /** What adding a channel to the radio comes to: the list to write, or why there is nothing to write. */
 internal sealed interface MeshCoreChannelAdd {

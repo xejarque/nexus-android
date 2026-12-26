@@ -16,6 +16,7 @@
  */
 package org.meshtastic.core.network.radio
 
+import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -37,6 +38,7 @@ import org.meshtastic.proto.Data
 import org.meshtastic.proto.FromRadio
 import org.meshtastic.proto.MeshPacket
 import org.meshtastic.proto.PortNum
+import org.meshtastic.proto.Routing
 import org.meshtastic.proto.ToRadio
 import org.meshtastic.proto.User
 import kotlin.test.Test
@@ -138,6 +140,124 @@ class MeshCoreRadioProfileTest {
         }
     }
 
+    @Test
+    fun `only an SOS heard while connected is marked as an alert`() = runTest {
+        val radio = FakeCompanion(queued = "A: 🆘 SOS 1.0,2.0", live = "A: 🆘 SOS 3.0,4.0")
+        val profile = MeshCoreRadioProfile(radio)
+        profile.fromRadio.test {
+            suspend fun nextText(): MeshPacket {
+                var packet: MeshPacket? = null
+                while (packet?.decoded?.portnum != PortNum.TEXT_MESSAGE_APP) {
+                    packet = FromRadio.ADAPTER.decode(awaitItem()).packet
+                }
+                return assertNotNull(packet).also { profile.onTextStored(it.id, it.from) }
+            }
+            profile.awaitSubscriptionReady()
+            profile.sendToRadio(configRequest(HandshakeConstants.CONFIG_NONCE))
+            while (FromRadio.ADAPTER.decode(awaitItem()).config_complete_id == null) Unit
+            profile.sendToRadio(configRequest(HandshakeConstants.NODE_INFO_NONCE))
+
+            assertEquals(MeshPacket.Priority.UNSET, nextText().priority)
+            radio.inboxDrained.receive()
+            radio.announceMessage()
+            assertEquals(MeshPacket.Priority.ALERT, nextText().priority)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `storage that takes long frees the wire and keeps the session`() = runTest {
+        val radio = FakeCompanion()
+        val profile = MeshCoreRadioProfile(radio)
+        profile.fromRadio.test {
+            connect(profile)
+            nextText()
+
+            assertEquals("> get name", profile.runCli("get name"), "a command runs while the text waits")
+            assertEquals(1, radio.syncRequests, "the next text stays in the radio")
+            radio.inboxDrained.receive()
+            assertEquals(2, radio.syncRequests)
+            assertEquals("> get name", profile.runCli("get name"))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `the late error of a CLI line does not refuse the next command`() = runTest {
+        val radio = FakeCompanion()
+        val profile = MeshCoreRadioProfile(radio)
+        profile.fromRadio.test {
+            val self = connect(profile)
+            val queued = nextText()
+            profile.onTextStored(queued.id, queued.from)
+            radio.inboxDrained.receive()
+            assertNull(profile.runCli(UNANSWERED_LINE))
+
+            profile.sendToRadio(setChannelRequest(self, index = 12, name = "MC:club", psk = CLUB_KEY))
+
+            var packet: MeshPacket? = null
+            while (packet?.decoded?.portnum != PortNum.ROUTING_APP) {
+                packet = FromRadio.ADAPTER.decode(awaitItem()).packet
+            }
+            val routing = Routing.ADAPTER.decode(assertNotNull(packet?.decoded).payload)
+            assertEquals(Routing.Error.NONE, routing.error_reason)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a channel text with no name is not given to a nameless contact`() = runTest {
+        val profile = MeshCoreRadioProfile(FakeCompanion(queued = "hello", contacts = listOf(namelessContact())))
+        profile.fromRadio.test {
+            connect(profile)
+
+            assertEquals(UNKNOWN_MC_SENDER, nextText().from)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `a channel text is our own echo only when it carries our name`() = runTest {
+        listOf("(>>✓) Me: hi" to true, "(>>✓) Mallory: hi" to false).forEach { (body, ours) ->
+            val profile = MeshCoreRadioProfile(FakeCompanion(queued = body, ownName = "Me", snr = 0))
+            profile.fromRadio.test {
+                val self = connect(profile)
+
+                assertEquals(ours, nextText().from == self, body)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    }
+
+    /** Runs both handshake stages and returns our node number. */
+    private suspend fun ReceiveTurbine<ByteArray>.connect(profile: MeshCoreRadioProfile): Int {
+        profile.awaitSubscriptionReady()
+        profile.sendToRadio(configRequest(HandshakeConstants.CONFIG_NONCE))
+        var self = 0
+        var message = FromRadio.ADAPTER.decode(awaitItem())
+        while (message.config_complete_id == null) {
+            message.my_info?.let { self = it.my_node_num }
+            message = FromRadio.ADAPTER.decode(awaitItem())
+        }
+        profile.sendToRadio(configRequest(HandshakeConstants.NODE_INFO_NONCE))
+        while (FromRadio.ADAPTER.decode(awaitItem()).config_complete_id == null) Unit
+        return self
+    }
+
+    private suspend fun ReceiveTurbine<ByteArray>.nextText(): MeshPacket {
+        var packet: MeshPacket? = null
+        while (packet?.decoded?.portnum != PortNum.TEXT_MESSAGE_APP) {
+            packet = FromRadio.ADAPTER.decode(awaitItem()).packet
+        }
+        return assertNotNull(packet)
+    }
+
+    private fun namelessContact() = ByteArray(148).also {
+        it[0] = MeshCoreCompanionCodec.CONTACT.toByte()
+        it.fill(7, 1, 33)
+        it[33] = 1
+    }
+
     /** `LOG_RX_DATA` for the "A: hello" the fake radio queues on the channel named `Public`. */
     private fun loggedHello(path: ByteArray): ByteArray {
         val key = "Public".encodeUtf8().sha256().substring(0, 16)
@@ -222,7 +342,17 @@ class MeshCoreRadioProfileTest {
         return ToRadio.Builder().also { it.packet = packet }.build().encode()
     }
 
-    private class FakeCompanion(private val logged: ByteArray? = null) : BleService {
+    /** Holds the text [queued] at first, and [live] once that inbox was read to its end. */
+    private class FakeCompanion(
+        private val logged: ByteArray? = null,
+        private val queued: String = "A: hello",
+        private val live: String? = null,
+        private val ownName: String = "",
+        private val snr: Byte = 12,
+        private val contacts: List<ByteArray> = emptyList(),
+    ) : BleService {
+        private var lateError = false
+
         val channelWrites = Channel<ByteArray>(Channel.UNLIMITED)
         private val notifications = Channel<ByteArray>(Channel.UNLIMITED)
         val inboxDrained = Channel<Unit>(1)
@@ -251,17 +381,20 @@ class MeshCoreRadioProfileTest {
                         ByteArray(58).also {
                             it[0] = 0x05
                             it[4] = 23
-                        }
+                        } + ownName.encodeToByteArray()
 
                     0x1F -> channel(data[1].toInt())
 
                     0x20 -> {
                         channelWrites.send(data)
+                        if (lateError) notifications.send(byteArrayOf(MeshCoreCompanionCodec.ERROR.toByte()))
+                        lateError = false
                         byteArrayOf(0x00)
                     }
 
                     0x04 -> {
                         notifications.send(byteArrayOf(0x02, 0, 0, 0, 0))
+                        contacts.forEach { notifications.send(it) }
                         byteArrayOf(0x04, 0, 0, 0, 0)
                     }
 
@@ -269,23 +402,36 @@ class MeshCoreRadioProfileTest {
                         syncRequests++
                         if (syncRequests == 1) {
                             logged?.let { notifications.send(it) }
-                            Buffer()
-                                .write(byteArrayOf(0x11, 12, 0, 0, 11, 0, 0))
-                                .writeIntLe(1_790_000_000)
-                                .writeUtf8("A: hello")
-                                .readByteArray()
+                            text(queued)
+                        } else if (syncRequests == 3 && live != null) {
+                            text(live)
                         } else {
                             inboxDrained.send(Unit)
                             byteArrayOf(0x0A)
                         }
                     }
 
-                    0x42 -> byteArrayOf(0x1D) + cliAnswer(data.decodeToString(1, data.size))
+                    0x42 -> {
+                        val line = data.decodeToString(1, data.size)
+                        if (line.endsWith(UNANSWERED_LINE)) {
+                            lateError = true
+                            return
+                        }
+                        byteArrayOf(0x1D) + cliAnswer(line)
+                    }
 
                     else -> error("Unexpected Companion command")
                 }
             notifications.send(response)
         }
+
+        suspend fun announceMessage() = notifications.send(byteArrayOf(MeshCoreCompanionCodec.MESSAGE_WAITING.toByte()))
+
+        private fun text(body: String): ByteArray = Buffer()
+            .write(byteArrayOf(0x11, snr, 0, 0, 11, 0, 0))
+            .writeIntLe(1_790_000_000)
+            .writeUtf8(body)
+            .readByteArray()
 
         /** Echoes the request tag as ZephtaCore does, after a reply left over from a command given up on. */
         private suspend fun cliAnswer(line: String): ByteArray {
@@ -309,5 +455,11 @@ class MeshCoreRadioProfileTest {
                 .write(key)
                 .readByteArray()
         }
+    }
+
+    private companion object {
+        const val UNANSWERED_LINE = "slow"
+        const val UNKNOWN_MC_SENDER = 0x4D430001
+        val CLUB_KEY = "0123456789abcdef".encodeUtf8()
     }
 }

@@ -23,7 +23,9 @@ import org.meshtastic.core.model.meshCoreChannelLink
 import org.meshtastic.proto.ChannelSettings
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 class MeshCoreRadioChannelsTest {
     private val primary = ChannelSettings.Builder().also { it.name = "LongFast" }.build()
@@ -45,6 +47,46 @@ class MeshCoreRadioChannelsTest {
     @Test
     fun `a name is cut between characters`() {
         assertEquals("MC:abcdefg", meshCoreChannelSettings("abcdefgñ", ByteString.EMPTY).name)
+    }
+
+    @Test
+    fun `a private channel whose name was cut is not made a second time`() {
+        var slots = listOf(primary)
+        val refused = mutableListOf<MeshCoreChannelRefusal>()
+        val editor = { MeshCoreChannelEditor(slots, { edit -> edit(slots)?.let { slots = it } }, refused::add) }
+
+        editor().add("Mountains")
+        editor().add("Mountains")
+
+        assertEquals(listOf("LongFast", "MC:Mountain"), slots.map { it.name })
+        assertEquals(listOf(MeshCoreChannelRefusal.ALREADY_ON_RADIO), refused)
+        assertTrue(editor().holds("Mountains"))
+        assertFalse(editor().holds("Valleys"))
+    }
+
+    @Test
+    fun `a companion radio takes the whole name`() {
+        var slots = listOf(primary)
+        val editor =
+            MeshCoreChannelEditor(
+                slots,
+                { edit -> edit(slots)?.let { slots = it } },
+                {},
+                maxNameBytes = COMPANION_NAME_BYTES,
+            )
+
+        editor.add("Mountains")
+
+        assertEquals("MC:Mountains", slots.last().name)
+        assertFalse(slots.holds("Mountaineers", COMPANION_NAME_BYTES))
+    }
+
+    @Test
+    fun `a hashtag is known by its key however its name was cut`() {
+        val slots = listOf(primary, meshCoreChannelSettings("#wardriving", meshCoreKeyFor("#wardriving")))
+
+        assertTrue(slots.holds("#wardriving"))
+        assertFalse(slots.holds("#wardriver"))
     }
 
     @Test
@@ -83,10 +125,11 @@ class MeshCoreRadioChannelsTest {
 
     @Test
     fun `a scanned link writes its channel and removing never touches the primary`() {
+        val slots = listOf(primary)
         val written = mutableListOf<List<ChannelSettings>>()
         val refused = mutableListOf<MeshCoreChannelRefusal>()
         val key = meshCoreKeyFor("#madrid")
-        val editor = MeshCoreChannelEditor(listOf(primary), written::add, refused::add)
+        val editor = MeshCoreChannelEditor(slots, { edit -> edit(slots)?.let { written += it } }, refused::add)
 
         editor.addFromLink(meshCoreChannelLink("#madrid", key))
         editor.addFromLink("https://meshtastic.org/e/#abc")
@@ -94,5 +137,19 @@ class MeshCoreRadioChannelsTest {
 
         assertEquals(listOf(listOf(primary, meshCoreChannelSettings("#madrid", key))), written)
         assertEquals(listOf(MeshCoreChannelRefusal.NOT_A_CHANNEL_LINK), refused)
+    }
+
+    @Test
+    fun `a change works on the slots of its turn and not on the ones shown`() {
+        val family = meshCoreChannelSettings("Family", meshCoreKeyFor("Family"))
+        var slots = listOf(primary)
+        val editor = MeshCoreChannelEditor(listOf(primary, family), { edit -> edit(slots)?.let { slots = it } }, {})
+
+        editor.remove(1)
+        assertEquals(listOf(primary), slots, "the slot no longer holds the channel shown")
+
+        editor.add("One")
+        editor.add("Two")
+        assertEquals(listOf("LongFast", "MC:One", "MC:Two"), slots.map { it.name })
     }
 }

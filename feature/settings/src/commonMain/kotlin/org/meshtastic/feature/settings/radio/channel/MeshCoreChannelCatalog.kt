@@ -155,8 +155,7 @@ private fun ShareChannelDialog(settings: ChannelSettings, onDismiss: () -> Unit)
 private fun SavedNames(editor: MeshCoreChannelEditor, enabled: Boolean) {
     val preferences = koinInject<UiPrefs>()
     val saved by preferences.meshCoreCatalog.collectAsStateWithLifecycle()
-    val onRadio = editor.channels.mapNotNull { it.meshCoreName }.toSet()
-    val pending = saved.filterNot { it in onRadio }.sorted()
+    val pending = saved.filterNot { editor.holds(it) }.sorted()
     if (pending.isEmpty()) return
     Column {
         Text(stringResource(Res.string.meshcore_channels_saved), style = MaterialTheme.typography.titleSmall)

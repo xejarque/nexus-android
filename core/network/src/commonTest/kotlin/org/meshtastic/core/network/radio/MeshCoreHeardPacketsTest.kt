@@ -69,6 +69,34 @@ class MeshCoreHeardPacketsTest {
     }
 
     @Test
+    fun `a repeat between the same two ends belongs to the newest direct text`() {
+        val direct = directTextCarrier(FROM, TO)
+        packets.followSent(PACKET_ID, direct)
+        packets.followSent(PACKET_ID + 1, direct)
+
+        assertEquals(PACKET_ID + 1, packets.heard(directText(0x11, body = 1))?.packetId)
+        // The older one is given up: a later packet between those ends is not its repeat.
+        assertNull(packets.heard(directText(0x22, body = 2)))
+    }
+
+    @Test
+    fun `a sent text stops being awaited`() {
+        var clock = 0L
+        val timed = MeshCoreHeardPackets { clock }
+        timed.followSent(PACKET_ID, carrier)
+
+        clock = 60_000L
+
+        assertNull(timed.heard(groupText("Ana: hola", 0x11)))
+    }
+
+    private fun directText(relay: Int, body: Int): HeardPacket {
+        val header = byteArrayOf(((TXT_MSG shl 2) or FLOOD_ROUTE).toByte(), 1, relay.toByte(), TO, FROM)
+        val push = byteArrayOf(0x88.toByte(), 20, -90) + header + ByteArray(SEALED_SIZE) { body.toByte() }
+        return checkNotNull(MeshCoreCompanionCodec.heard(push))
+    }
+
+    @Test
     fun `the logged frame keeps a signal weaker than the byte can hold`() {
         val push = byteArrayOf(0x88.toByte(), -31, 126) + rawGroupText("Ana: hola", byteArrayOf(0x11), FLOOD_ROUTE)
 
@@ -104,6 +132,10 @@ class MeshCoreHeardPacketsTest {
         const val PACKET_ID = 42
         const val TIMESTAMP = 1_790_000_000
         const val GRP_TXT = 0x05
+        const val TXT_MSG = 0x02
+        const val FROM: Byte = 0x0A
+        const val TO: Byte = 0x0B
+        const val SEALED_SIZE = 18
         const val FLOOD_ROUTE = 1
         const val DIRECT_ROUTE = 2
         const val SECRET_SIZE = 32

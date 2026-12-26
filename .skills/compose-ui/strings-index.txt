@@ -3420,6 +3420,7 @@ radio_commands_current_unknown
 radio_commands_danger_ack
 radio_commands_danger_text
 radio_commands_danger_title
+radio_commands_fill_in_order
 radio_commands_hide
 radio_commands_mtc_channel
 radio_commands_no_answer
@@ -3961,6 +3962,9 @@ sos_button
 sos_confirm
 sos_confirm_text
 sos_no_position
+sos_not_connected
+sos_not_sent
+sos_old_position
 sos_setting
 sos_setting_summary
 sos_title

@@ -16,13 +16,13 @@
  */
 package org.meshtastic.core.model
 
-import kotlin.math.round
+import org.meshtastic.core.common.util.NumberFormatter
 
 /** The text of an SOS: readable in any app, and recognised by this one to sound an alarm. */
 object MeshCoreSos {
     private const val MARKER = "🆘 SOS"
     private const val BELL_CODE = 7
-    private const val DECIMALS = 100_000.0
+    private const val DECIMALS = 5
 
     /**
      * The SOS message with [position] (latitude, longitude) when known. On Meshtastic a bell character is added, which
@@ -40,5 +40,6 @@ object MeshCoreSos {
         return body.startsWith(MARKER) || body.substringAfter(": ", "").startsWith(MARKER)
     }
 
-    private fun degrees(value: Double): String = (round(value * DECIMALS) / DECIMALS).toString()
+    /** Never in scientific notation, which `Double.toString` uses within about 100 m of a zero meridian. */
+    private fun degrees(value: Double): String = NumberFormatter.formatInvariant(value, DECIMALS)
 }

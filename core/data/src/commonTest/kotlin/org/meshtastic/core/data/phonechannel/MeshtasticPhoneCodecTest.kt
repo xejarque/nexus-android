@@ -59,6 +59,14 @@ class MeshtasticPhoneCodecTest {
     }
 
     @Test
+    fun nothingGoesOutInClearForAnEmptyPsk() {
+        val empty = channel.copy(keyHex = "")
+
+        assertNull(MeshtasticPhoneCodec.encrypt(packet("hello"), empty, myNodeNum = 5, hopLimit = 3))
+        assertNotNull(MeshtasticPhoneCodec.encrypt(packet("hello"), empty.copy(keyHex = "00"), 5, hopLimit = 3))
+    }
+
+    @Test
     fun aTextTooLongForTheAirIsRefused() {
         assertNull(MeshtasticPhoneCodec.encrypt(packet("x".repeat(240)), channel, myNodeNum = 5, hopLimit = 3))
     }

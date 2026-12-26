@@ -17,7 +17,11 @@
 package org.meshtastic.feature.messaging
 
 import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import org.koin.core.annotation.KoinViewModel
 import org.meshtastic.core.model.MeshCoreRouteReport
@@ -36,18 +40,24 @@ class MessageRoutesViewModel(
     private val meshLogRepository: MeshLogRepository,
     jenCoreRawRepository: JenCoreRawRepository,
     private val radioController: RadioController,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     val contacts: Flow<List<RawTunnelContact>> = jenCoreRawRepository.observeContacts()
 
     /** The routes reported for every packet, for the message list. */
     val routesByPacket: Flow<Map<Int, List<MessageRoute>>> =
-        meshLogRepository.getLogsFrom(MeshLog.NODE_NUM_LOCAL, PortNum.PRIVATE_APP.value).map(::routesByPacket)
+        meshLogRepository
+            .getLogsFrom(MeshLog.NODE_NUM_LOCAL, PortNum.PRIVATE_APP.value)
+            .map(::routesByPacket)
+            .conflate()
+            .flowOn(computeDispatcher)
 
     /** Every route Meshtacore reported for [packetId], in the order heard. */
-    fun reportedRoutes(packetId: Int): Flow<List<MessageRoute>> =
-        meshLogRepository.getLogsFrom(MeshLog.NODE_NUM_LOCAL, PortNum.PRIVATE_APP.value).map { logs ->
-            routesReported(logs, packetId)
-        }
+    fun reportedRoutes(packetId: Int): Flow<List<MessageRoute>> = meshLogRepository
+        .getLogsFrom(MeshLog.NODE_NUM_LOCAL, PortNum.PRIVATE_APP.value)
+        .map { logs -> routesReported(logs, packetId) }
+        .conflate()
+        .flowOn(computeDispatcher)
 
     /** The answer comes up on its own, as for a traceroute asked from the node's page. */
     fun requestTraceroute(nodeNum: Int) {

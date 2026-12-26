@@ -82,8 +82,8 @@ data class RepeaterSession(
     /** Timestamp tag of the status request still waiting, matched against the answer's tag. */
     val statusTag: Long? = null,
     val console: List<ConsoleLine> = emptyList(),
-    /** True while the last command asked for a secret, so its answer is masked. */
-    val awaitingSecret: Boolean = false,
+    /** The replies the console still waits for. */
+    val cliReplies: CliReplies = CliReplies(),
     val guest: Map<GuestQuery, GuestAnswer> = emptyMap(),
 ) {
     /** True once any login was answered, whatever the role. */

@@ -82,6 +82,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.meshtastic.core.model.Channel
 import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.firstSetupDefaultFor
+import org.meshtastic.core.model.isMeshCoreCompanionVersion
 import org.meshtastic.core.model.util.CHANNEL_REPLACEMENT_SLOT_COUNT
 import org.meshtastic.core.model.util.isChannelPlaceholder
 import org.meshtastic.core.navigation.Route
@@ -197,12 +198,7 @@ fun ChannelScreen(
     val selectedChannelSet =
         channelSet
             .newBuilder()
-            .also { wb ->
-                wb.settings =
-                    channelSet.settings.filterIndexed { i, settings ->
-                        channelSelections.getOrNull(i) == true && (i == 0 || !settings.isChannelPlaceholder())
-                    }
-            }
+            .also { wb -> wb.settings = channelSet.settings.selectedForSharing(channelSelections) }
             .build()
 
     val scope = rememberCoroutineScope()
@@ -265,8 +261,14 @@ fun ChannelScreen(
         )
     }
 
+    val isCompanion = radioConfigState.metadata?.firmware_version.isMeshCoreCompanionVersion()
     val meshCoreChannels =
-        rememberMeshCoreChannelEditor(channels, radioConfigViewModel.maxChannels, viewModel::writeSlots)
+        rememberMeshCoreChannelEditor(
+            channelSet = channels,
+            capacity = radioConfigViewModel.maxChannels,
+            maxNameBytes = if (isCompanion) COMPANION_NAME_BYTES else SHORT_NAME_BYTES,
+            edit = viewModel::editSlots,
+        )
 
     Scaffold(
         topBar = {
@@ -387,6 +389,12 @@ fun ChannelScreen(
 
 private const val PHONE_TAB = 2
 
+/** The ticked slots that go in a share link: a free slot past the first is not a channel, ticked or not. */
+internal fun List<ChannelSettings>.selectedForSharing(selections: List<Boolean>): List<ChannelSettings> =
+    filterIndexed { i, settings ->
+        selections.getOrNull(i) == true && (i == 0 || !settings.isChannelPlaceholder())
+    }
+
 @Composable
 internal fun ChannelShareDialog(
     shareState: ChannelShareState,
@@ -447,14 +455,6 @@ private fun ChannelListView(
     onClickEdit: () -> Unit = {},
     onClickShare: () -> Unit = {},
 ) {
-    val selectedChannelSet =
-        channelSet
-            .newBuilder()
-            .also { wb ->
-                wb.settings = channelSet.settings.filterIndexed { i, _ -> channelSelections.getOrNull(i) == true }
-            }
-            .build()
-
     AdaptiveTwoPane(
         first = {
             channelSet.settings.forEachIndexed { index, channel ->
@@ -469,7 +469,7 @@ private fun ChannelListView(
                     enabled = enabled,
                     isSelected = channelSelections.getOrNull(index) == true,
                     onSelected = {
-                        if (it || selectedChannelSet.settings.size > 1) {
+                        if (it || channelSet.settings.selectedForSharing(channelSelections).size > 1) {
                             channelSelections[index] = it
                         }
                     },

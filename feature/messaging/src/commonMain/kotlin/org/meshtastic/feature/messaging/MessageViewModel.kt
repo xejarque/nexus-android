@@ -38,7 +38,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -47,20 +49,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okio.ByteString.Companion.decodeHex
 import org.koin.core.annotation.KoinViewModel
 import org.meshtastic.core.common.util.currentLocaleCode
 import org.meshtastic.core.common.util.ioDispatcher
 import org.meshtastic.core.model.ContactSettings
+import org.meshtastic.core.model.MeshCoreChannel
 import org.meshtastic.core.model.MeshCoreEchoes
 import org.meshtastic.core.model.MeshCoreHashNames
+import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.Message
 import org.meshtastic.core.model.Node
 import org.meshtastic.core.model.NodeAddress
@@ -104,6 +113,16 @@ internal object MessagingUiTextResolver {
     var resolve: suspend (UiText) -> String = { it.resolve() }
 }
 
+private val HEX_KEY_BYTES = Regex("^(?:[0-9a-fA-F]{2})+$")
+
+/**
+ * The MeshCore channels only the phone keeps. One that also sits in a radio slot is left out: its conversation is the
+ * slot's, and goes by the slot's name.
+ */
+private fun PhoneChannelsState.meshCoreEchoChannels(): List<MeshCoreChannel> = channels
+    .filter { it.profile == MeshProfile.MESHCORE && it.radioSlot == null && HEX_KEY_BYTES.matches(it.keyHex) }
+    .map { MeshCoreChannel(it.name.removePrefix("MC:").removePrefix("JC:"), it.keyHex.decodeHex()) }
+
 /** State of the translation-model download dialog on the message screen. */
 sealed interface TranslationDialogState {
     data object Hidden : TranslationDialogState
@@ -136,6 +155,7 @@ class MessageViewModel(
     private val snackbarManager: SnackbarManager,
     jenCoreRawRepository: JenCoreRawRepository,
     phoneChannelRepository: PhoneChannelRepository,
+    computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     val phoneChannels: StateFlow<PhoneChannelsState> = phoneChannelRepository.state
 
@@ -227,9 +247,15 @@ class MessageViewModel(
             jenCoreRawRepository.observePackets(),
             radioConfigRepository.channelSetFlow,
             uiPrefs.meshCoreRegions,
-        ) { packets, channelSet, regions ->
-            MeshCoreEchoes.from(packets, meshCoreChannelsOf(channelSet), meshCoreRegionsWith(regions))
+            phoneChannelRepository.state.map { it.meshCoreEchoChannels() }.distinctUntilChanged(),
+        ) { packets, channelSet, regions, phone ->
+            // Phone channels first: their messages are looked up under the phone's name for them.
+            val keys = (phone + meshCoreChannelsOf(channelSet)).distinctBy { it.key }
+            MeshCoreEchoes.from(packets, keys, meshCoreRegionsWith(regions))
         }
+            // Every new packet decrypts the whole backlog again, which is too much for the main thread.
+            .conflate()
+            .flowOn(computeDispatcher)
             .stateInWhileSubscribed(initialValue = MeshCoreEchoes.EMPTY)
 
     val channels = radioConfigRepository.channelSetFlow.stateInWhileSubscribed(ChannelSet.Builder().build())

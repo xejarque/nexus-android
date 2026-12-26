@@ -112,4 +112,7 @@ interface MeshCoreCompanionFile {
     fun read(): String?
 
     fun write(text: String)
+
+    /** Renames the stored file so that no later [write] replaces it. False when it could not. */
+    fun setAside(): Boolean
 }

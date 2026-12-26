@@ -125,6 +125,9 @@ private const val MAX_MESHTACORE_BYTES = 200
 /** A ZephtaCore companion frame holds 175 bytes of command line, three of them the request tag. */
 private const val MAX_ZEPHTACORE_BYTES = 172
 
+/** An argument's place in a [RadioCommand.template]. */
+private val PLACEHOLDER = Regex("\\{(\\w+)\\}")
+
 /**
  * One command of the connected radio's firmware. [template] marks each of [params] as `{key}`. [readback] is the
  * command that reports the current value, and a [secret] command carries or returns a key or password, so it is never
@@ -145,15 +148,28 @@ data class RadioCommand(
 
     /** The line to send for [values], or null while an argument is missing or wrong, or the line is too long. */
     fun line(values: Map<String, String> = emptyMap()): String? {
-        var text = template
-        for (param in params) {
-            val value = values[param.key].orEmpty().trim()
-            val omitted = value.isEmpty() && param.optional
-            if (!omitted && !param.accepts(value)) return null
-            text = text.replace("{${param.key}}", value)
+        val args = params.associate { it.key to values[it.key].orEmpty().trim() }
+        val wrong = params.any { param ->
+            val value = args.getValue(param.key)
+            !(value.isEmpty() && param.optional) && !param.accepts(value)
         }
-        return addressed(text.split(' ').filter { it.isNotEmpty() }.joinToString(" "))
+        if (wrong || leavesGap(values)) return null
+        // Words are split before the arguments go in, so the spaces inside a password or a name are kept.
+        val words =
+            template
+                .split(' ')
+                .map { word -> PLACEHOLDER.replace(word) { args[it.groupValues[1]] ?: it.value } }
+                .filter { it.isNotEmpty() }
+        return addressed(words.joinToString(" "))
     }
+
+    /**
+     * True when an argument is filled after an optional one left blank. The firmware reads arguments by position, so it
+     * would take the later value for the blank one.
+     */
+    fun leavesGap(values: Map<String, String>): Boolean = params
+        .dropWhile { !(it.optional && values[it.key].orEmpty().isBlank()) }
+        .any { values[it.key].orEmpty().isNotBlank() }
 
     /** The line that reads the current value, or null when the firmware has no way to ask. */
     fun readbackLine(): String? = readback?.let(::addressed)
@@ -171,6 +187,54 @@ fun readbackValue(reply: String): String = reply.trim().removePrefix(">").trim()
 
 private val FAILURE_WORDS = listOf("error", "err ", "err:", "err -", "unknown", "board not supported")
 
+/** Meshtacore signs what it writes, `MESHTACORE: ` or `MESHTACORE <WORD>: `, so the verdict comes after that. */
+private val MESHTACORE_SIGNATURE = Regex("^(?:🔴 |🚫 )?meshtacore(?: [a-z0-9_-]+)?: *")
+
+/** How a signed Meshtacore refusal starts. */
+private val MESHTACORE_FAILURE_STARTS =
+    listOf(
+        "invalid",
+        "usage",
+        "cannot",
+        "can't",
+        "missing",
+        "failed",
+        "alloc failed",
+        "malloc failed",
+        "encode failed",
+        "packet alloc failed",
+        "out of memory",
+        "no contact ",
+        "no free ",
+        "no radio",
+        "no se pudo",
+        "companion disabled",
+        "this radio ",
+        "empty ",
+    )
+
+/** What a signed Meshtacore refusal says further along its first line, as in `SAVE failed` or `Node 'x' not found`. */
+private val MESHTACORE_FAILURE =
+    Regex(
+        "\\b(failed|not found|not sent|not run|not started|not supported|not available|not allowed|not compiled in|" +
+            "not in (this build|list|watchlist|db)|not included|unavailable|command queue full|" +
+            "(list|table|slots|watchlist) full|already in progress|gave no reply|needs a request|is spaced|" +
+            "invalid value|unable to|could not|does not accept|" +
+            "unknown (command|subcommand|preset|channel|region|parent|list|hsc|bit|'))" +
+            "|\\b(error|usage)\\b ?[-:]|\\berror$|^[a-z]+ (takes|expects) ",
+    )
+
 /** True when a CLI reply says the command did not happen. */
-fun isFailureReply(reply: String): Boolean =
-    readbackValue(reply).lowercase().let { text -> FAILURE_WORDS.any { text.startsWith(it) } }
+fun isFailureReply(reply: String): Boolean {
+    val text = readbackValue(reply).lowercase()
+    return FAILURE_WORDS.any { text.startsWith(it) } || isMeshtacoreRefusal(text)
+}
+
+private fun isMeshtacoreRefusal(text: String): Boolean {
+    val signature = MESHTACORE_SIGNATURE.find(text) ?: return false
+    val said = text.substring(signature.value.length).substringBefore('\n')
+    // `INVALID <rule> ACTIVE` reports the firewall's rule for invalid packets, which is a success.
+    val isRuleState = said.startsWith("invalid ") && (said.endsWith(" active") || said.endsWith(" disabled"))
+    return !isRuleState &&
+        (MESHTACORE_FAILURE_STARTS.any { said.startsWith(it) } || MESHTACORE_FAILURE.containsMatchIn(said))
+}

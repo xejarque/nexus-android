@@ -74,6 +74,9 @@ class MeshCoreCompanionRepositoryImpl(
     private val lock = Mutex()
     private var engine: CompanionEngine? = null
     private var loadFailed = false
+
+    /** Set while the stored file holds data this version cannot read and could not move out of the way. */
+    private var keepStoredFile = false
     private var sequence = 0
     private var saveJob: Job? = null
 
@@ -112,13 +115,15 @@ class MeshCoreCompanionRepositoryImpl(
             loadFailed = true
             return null
         }
-        val saved =
+        val text =
             try {
-                file.read()?.let { JSON.decodeFromString(CompanionData.serializer(), it) }
+                file.read()
             } catch (e: Exception) {
-                Logger.e { "MeshCore companion: saved data unreadable (${e::class.simpleName}), starting empty" }
-                null
+                // The data may be fine, so nothing is started that could save over it; the next call reads again.
+                Logger.w { "MeshCore companion: saved data could not be read (${e::class.simpleName})" }
+                return null
             }
+        val saved = text?.let(::decodeOrSetAside)
         return CompanionEngine(
             identity,
             saved ?: CompanionData(),
@@ -131,6 +136,19 @@ class MeshCoreCompanionRepositoryImpl(
                 _publicKeyHex.value = it.publicKeyHex
                 _data.value = it.data
             }
+    }
+
+    /** The stored data, or null after moving a file that makes no sense out of the way of the next save. */
+    @Suppress("TooGenericExceptionCaught")
+    private fun decodeOrSetAside(text: String): CompanionData? = try {
+        JSON.decodeFromString(CompanionData.serializer(), text)
+    } catch (e: Exception) {
+        keepStoredFile = !runCatching { file.setAside() }.getOrDefault(false)
+        Logger.e {
+            "MeshCore companion: saved data unreadable (${e::class.simpleName}), starting empty, " +
+                "old file ${if (keepStoredFile) "kept and saving off" else "set aside"}"
+        }
+        null
     }
 
     /** Runs [block] on the engine under the lock, then publishes and schedules a save when the data changed. */
@@ -147,6 +165,7 @@ class MeshCoreCompanionRepositoryImpl(
     }
 
     private fun scheduleSave() {
+        if (keepStoredFile) return
         saveJob?.cancel()
         saveJob = scope.launch {
             delay(SAVE_DELAY_MS)
@@ -195,7 +214,13 @@ class MeshCoreCompanionRepositoryImpl(
 
                 dispatch(send) -> CompanionSendResult.SENT
 
-                else -> CompanionSendResult.NOT_SENT
+                else -> {
+                    // A DM, which has a retry, is marked by [dispatch]; a channel text would stay as sent.
+                    messageId
+                        ?.takeIf { send.retry == null }
+                        ?.let { id -> scope.launch { withEngine(Unit) { it.notSent(id) } } }
+                    CompanionSendResult.NOT_SENT
+                }
             }
     }
 

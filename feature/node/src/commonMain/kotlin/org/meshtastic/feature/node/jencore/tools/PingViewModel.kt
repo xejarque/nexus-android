@@ -30,7 +30,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.annotation.KoinViewModel
-import org.meshtastic.core.common.util.nowMillis
 import org.meshtastic.core.model.MeshCoreTrace
 import org.meshtastic.core.model.RawTunnelContact
 import org.meshtastic.core.model.RawTunnelKind
@@ -40,6 +39,7 @@ import org.meshtastic.core.repository.MeshCoreToolsPrefs
 import org.meshtastic.core.repository.PacketHandler
 import org.meshtastic.feature.node.jencore.RawFrameSender
 import kotlin.random.Random
+import kotlin.time.TimeSource
 
 data class PingRun(
     val pings: List<RepeaterPing> = emptyList(),
@@ -53,6 +53,7 @@ class PingViewModel(
     private val rawRepository: JenCoreRawRepository,
     packetHandler: PacketHandler,
     private val toolsPrefs: MeshCoreToolsPrefs,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
 ) : ViewModel() {
     private val sender = RawFrameSender(packetHandler)
     private val _run = MutableStateFlow(PingRun())
@@ -90,7 +91,8 @@ class PingViewModel(
     private suspend fun pingOnce(hashes: List<okio.ByteString>, targetHop: Int): RepeaterPing? {
         val tag = Random.nextLong(1, TAG_LIMIT)
         val frame = MeshCoreTrace.frame(tag, hashes) ?: return null
-        var sentAt = 0L
+        // Timed on the phone's own clock from start to end: the received date is the radio's, in whole seconds.
+        val sentAt = timeSource.markNow()
         // Listening starts before sending, so a quick answer is not missed.
         val answer =
             viewModelScope.async(start = CoroutineStart.UNDISPATCHED) {
@@ -101,19 +103,20 @@ class PingViewModel(
                                 packet
                                     .takeIf { it.kind == RawTunnelKind.MESHCORE }
                                     ?.let { MeshCoreTrace.read(it.frame) }
-                            echo?.takeIf { it.tag == tag && it.complete }?.let { it to packet }
+                            echo
+                                ?.takeIf { it.tag == tag && it.complete }
+                                ?.let { Triple(it, packet, sentAt.elapsedNow()) }
                         }
                         .first()
                 }
             }
-        sentAt = nowMillis
         if (!sender.send(frame)) {
             answer.cancel()
             return null
         }
         val heard = answer.await() ?: return RepeaterPing(roundTripMillis = null)
-        val (echo, packet) = heard
-        return RepeaterPing(packet.receivedDate - sentAt, echo.snrs.getOrNull(targetHop), packet.snr)
+        val (echo, packet, roundTrip) = heard
+        return RepeaterPing(roundTrip.inWholeMilliseconds, echo.snrs.getOrNull(targetHop), packet.snr)
     }
 
     private companion object {

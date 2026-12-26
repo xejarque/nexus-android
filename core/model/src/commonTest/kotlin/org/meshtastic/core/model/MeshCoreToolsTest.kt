@@ -82,9 +82,15 @@ class MeshCoreToolsTest {
     fun sosIsRecognisedAlsoBehindAMention() {
         val text = MeshCoreSos.text(41.5 to 2.25, MeshProfile.MESHCORE)
 
-        assertEquals("🆘 SOS 41.5,2.25", text)
+        assertEquals("🆘 SOS 41.50000,2.25000", text)
         assertTrue(MeshCoreSos.isSos("@[Ana] $text"))
         assertFalse(MeshCoreSos.isSos("SOS"))
+    }
+
+    @Test
+    fun sosCoordinatesNearZeroAreWrittenInPlainDecimals() {
+        assertEquals("🆘 SOS 39.98000,0.00050", MeshCoreSos.text(39.98 to 0.0005, MeshProfile.MESHCORE))
+        assertEquals("🆘 SOS -0.00001,-0.00050", MeshCoreSos.text(-0.00001 to -0.0005, MeshProfile.MESHCORE))
     }
 
     @Test

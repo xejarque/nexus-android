@@ -96,6 +96,8 @@ configure<ApplicationExtension> {
         versionName = versionInfo.versionName
         buildConfigField("String", "MIN_FW_VERSION", "\"${versionInfo.minFwVersion}\"")
         buildConfigField("String", "ABS_MIN_FW_VERSION", "\"${versionInfo.absMinFwVersion}\"")
+        // Empty unless secrets.properties has a key: the secrets plugin replaces it per variant, and only when set.
+        buildConfigField("String", "GIPHY_API_KEY", "\"\"")
         // Filter library resources to the translated languages, because some libs ship bogus languages that Google
         // Play rejects (gr).
         val ci = providers.gradleProperty("ci").map { it.toBoolean() }.getOrElse(false)

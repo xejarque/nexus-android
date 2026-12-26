@@ -70,6 +70,7 @@ open class MeshDataMapper(private val nodeIdLookup: NodeIdLookup) {
             transportMechanism = packet.transport_mechanism.value,
             xeddsaSigned = packet.xeddsa_signed,
             okToMqtt = decoded.bitfield?.let { (it and OK_TO_MQTT_MASK) != 0 },
+            isLiveAlert = packet.priority == MeshPacket.Priority.ALERT,
         )
     }
 }

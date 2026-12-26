@@ -253,14 +253,12 @@ private fun ContactDetails(
         ContactToolsButtons(contact = contact, canPing = contact.nodeType == MESHCORE_TYPE_REPEATER)
         // Chat nodes and room servers take DMs; repeaters and room servers accept a remote login and pass a TRACE on.
         val admin = contact.nodeType == MESHCORE_TYPE_REPEATER || contact.nodeType == MESHCORE_TYPE_ROOM
-        val chat = contact.nodeType != MESHCORE_TYPE_REPEATER && onMessage != null
-        if (admin || chat) {
+        val message = onMessage?.takeIf { contact.nodeType != MESHCORE_TYPE_REPEATER }
+        if (admin || message != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (chat) {
-                    onMessage?.let { message ->
-                        OutlinedButton(onClick = { message(contact) }) {
-                            Text(stringResource(Res.string.companion_message))
-                        }
+                if (message != null) {
+                    OutlinedButton(onClick = { message(contact) }) {
+                        Text(stringResource(Res.string.companion_message))
                     }
                 }
                 if (admin) {

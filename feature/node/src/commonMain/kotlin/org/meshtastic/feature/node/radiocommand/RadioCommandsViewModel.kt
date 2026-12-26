@@ -23,7 +23,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
@@ -100,6 +102,21 @@ class RadioCommandsViewModel(
     val meshtacoreConfirmed: StateFlow<Boolean> = _meshtacoreConfirmed.asStateFlow()
 
     private val jobs = mutableMapOf<String, Job>()
+
+    init {
+        // Everything known here is about one radio. Carried over, another one would be sent keys as plain channel text.
+        viewModelScope.launch {
+            nodeRepository.myNodeInfo.mapNotNull { it?.myNodeNum }.distinctUntilChanged().collect { forgetRadio() }
+        }
+    }
+
+    private fun forgetRadio() {
+        jobs.values.forEach { it.cancel() }
+        jobs.clear()
+        _meshtacoreConfirmed.value = false
+        _currentValues.value = emptyMap()
+        _results.value = emptyMap()
+    }
 
     fun confirmMeshtacore() {
         _meshtacoreConfirmed.value = true

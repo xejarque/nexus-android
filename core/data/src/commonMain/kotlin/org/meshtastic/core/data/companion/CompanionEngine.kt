@@ -472,7 +472,7 @@ class CompanionEngine(
         return CompanionSend(out.frame, CompanionRetry(message.id, attempt, timeoutFor(route)))
     }
 
-    /** Marks a DM whose frame the radio refused as failed. */
+    /** Marks a message whose frame the radio refused as failed. */
     fun notSent(messageId: String) {
         attemptSentAt.remove(messageId)
         editMessage(messageId) { it.copy(delivery = CompanionDelivery.FAILED, ackHex = null) }

@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.core.data.manager
 
 import dev.mokkery.MockMode
@@ -52,6 +69,7 @@ import org.meshtastic.core.model.ConnectionLifecycle
 import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.DataPacket
 import org.meshtastic.core.model.MessageStatus
+import org.meshtastic.core.model.PhoneChannelNumbers
 import org.meshtastic.core.model.Reaction
 import org.meshtastic.core.repository.AwaitedSendStatus
 import org.meshtastic.core.repository.MeshLogRepository
@@ -1632,6 +1650,22 @@ class PacketHandlerImplTest {
         testScheduler.runCurrent()
 
         verifySuspend { packetRepository.timeOutEnroutePacket(PERSISTED_ID, Routing.Error.TIMEOUT.value) }
+    }
+
+    @Test
+    fun `rearm leaves sends on channels kept on the phone as they are`() = runTest(testDispatcher) {
+        val channel = PhoneChannelNumbers.FIRST_MESHCORE
+        val packet = enrouteDataPacket(327).also { it.channel = channel }
+        everySuspend { packetRepository.getEnroutePackets() } returns listOf(PersistedPacket(PERSISTED_ID, packet))
+        everySuspend { packetRepository.getEnrouteReactions() } returns
+            listOf(PersistedReaction(PERSISTED_REACTION_ID, reaction(id = 328).copy(channel = channel)))
+
+        handler.rearmSendAckTimeouts()
+        testScheduler.advanceTimeBy(PacketHandlerImpl.SEND_ACK_TIMEOUT + 1.seconds)
+        testScheduler.runCurrent()
+
+        verifySuspend(exactly(0)) { packetRepository.timeOutEnroutePacket(any(), any()) }
+        verifySuspend(exactly(0)) { packetRepository.timeOutEnrouteReaction(any(), any()) }
     }
 
     @Test

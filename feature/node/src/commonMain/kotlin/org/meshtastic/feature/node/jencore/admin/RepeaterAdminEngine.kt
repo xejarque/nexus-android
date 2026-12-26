@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.update
 import okio.ByteString
 import okio.ByteString.Companion.decodeHex
 import org.meshtastic.core.model.MESHCORE_MAX_CLI_BYTES
+import org.meshtastic.core.model.MESHCORE_TXT_TYPE_CLI
 import org.meshtastic.core.model.MeshCoreAdminFrames
 import org.meshtastic.core.model.MeshCoreAdminMessage
 import org.meshtastic.core.model.MeshCoreIdentity
@@ -161,7 +162,8 @@ class RepeaterAdminEngine(
         val route = routeFor(session)
         val frame = MeshCoreAdminFrames.cli(me, keyHex.decodeHex(), secret, timestamp, text, route)
         val line = ConsoleLine(nowMillis(), outgoing = true, text = redactedCli(text))
-        edit(keyHex) { it.copy(console = it.console + line, awaitingSecret = asksForSecret(text)) }
+        val replies = session.cliReplies.sent(timestamp, asksForSecret(text), line.time)
+        edit(keyHex) { it.copy(console = it.console + line, cliReplies = replies) }
         return AdminSend(keyHex, frame, AdminWait(AdminWait.Kind.CLI, timestamp, route is MeshCoreRoute.Direct))
     }
 
@@ -184,8 +186,8 @@ class RepeaterAdminEngine(
                         session
                     }
 
-                // A CLI answer is not tied to its command, so only the route is forgotten.
-                AdminWait.Kind.CLI -> dropped
+                // A CLI answer is not tied to its command, so any reply since it was sent keeps the route.
+                AdminWait.Kind.CLI -> if (session.cliReplies.heardSince(wait.tag)) session else dropped
 
                 AdminWait.Kind.GUEST -> {
                     val query = session.guest.entries.firstOrNull { it.value.tag == wait.tag }?.key
@@ -210,8 +212,12 @@ class RepeaterAdminEngine(
 
             is MeshCoreAdminMessage.Text ->
                 edit(keyHex) {
-                    val line = ConsoleLine(nowMillis(), false, message.text, secret = it.awaitingSecret)
-                    it.copy(console = it.console + line, awaitingSecret = false)
+                    val now = nowMillis()
+                    val line = ConsoleLine(now, false, message.text, secret = it.cliReplies.masksReply(now))
+                    // A room post is text too, and must not be counted as the reply to a command.
+                    val replies =
+                        if (message.textType == MESHCORE_TXT_TYPE_CLI) it.cliReplies.replied() else it.cliReplies
+                    it.copy(console = it.console + line, cliReplies = replies)
                 }
 
             is MeshCoreAdminMessage.PathOnly -> edit(keyHex) { it.copy(route = message.learnedRoute) }

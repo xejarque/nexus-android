@@ -73,13 +73,17 @@ class GiphyClient(private val httpClient: HttpClient) {
         else -> GiphySearchResult.Found(parseIds(bodyAsText()))
     }
 
-    /** Only ids that would be recognized again as a GIF are offered for sending. */
+    /**
+     * Only ids that would be recognized again as a GIF are offered for sending. Each once: a page of results can repeat
+     * one, and the picker's grid keys its cells by id.
+     */
     private fun parseIds(body: String): List<String> = Json.parseToJsonElement(body)
         .jsonObject
         .getValue("data")
         .jsonArray
         .map { it.jsonObject.getValue("id").jsonPrimitive.content }
         .filter { GifLink.parse(GifLink.wireText(it)) != null }
+        .distinct()
 
     private companion object {
         const val API_URL = "https://api.giphy.com/v1/gifs"

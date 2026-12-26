@@ -54,6 +54,7 @@ import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.radio_commands_apply
 import org.meshtastic.core.resources.radio_commands_current
 import org.meshtastic.core.resources.radio_commands_current_unknown
+import org.meshtastic.core.resources.radio_commands_fill_in_order
 import org.meshtastic.core.resources.radio_commands_hide
 import org.meshtastic.core.resources.radio_commands_no_answer
 import org.meshtastic.core.resources.radio_commands_not_sent
@@ -147,6 +148,13 @@ internal fun RadioCommandCard(command: RadioCommand, state: CardState, actions: 
             }
             command.params.forEach { param ->
                 ParamControl(param, values.getValue(param.key)) { edited = edited + (param.key to it) }
+            }
+            if (command.leavesGap(values)) {
+                Text(
+                    text = stringResource(Res.string.radio_commands_fill_in_order),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
             RunButton(command, command.line(values).takeIf { usable }) { line ->
                 val shown = displayLine(command, values).takeIf { command.risk != RadioCommandRisk.READ }

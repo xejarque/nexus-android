@@ -14,6 +14,23 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
+ * Copyright (c) 2026 Jentastic contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 package org.meshtastic.core.ui.qr
 
 import app.cash.turbine.test
@@ -81,6 +98,19 @@ class ScannedQrCodeViewModelTest {
         val written = radioConfigRepository.channelSetFlow.first { it.settings.isNotEmpty() }
         assertEquals(listOf("Imported", "Private"), written.settings.map { it.name })
         snackbarManager.events.test { expectNoEvents() }
+    }
+
+    @Test
+    fun adding_to_a_radio_with_a_repeated_channel_keeps_every_new_one() = runTest(dispatcher) {
+        fun named(name: String) = ChannelSettings.Builder().also { it.name = name }.build()
+        val onRadio = listOf("Primary", "A", "A", "B", "C", "D", "E", "F").map(::named)
+        radioConfigRepository.setChannelSet(ChannelSet.Builder().also { it.settings = onRadio }.build())
+        val wanted = listOf("Primary", "A", "B", "C", "D", "E", "F", "New").map(::named)
+
+        viewModel().addChannels(ChannelSet.Builder().also { it.settings = wanted }.build())
+
+        val written = radioConfigRepository.channelSetFlow.first { set -> set.settings.any { it.name == "New" } }
+        assertEquals(listOf("Primary", "A", "New", "B", "C", "D", "E", "F"), written.settings.map { it.name })
     }
 
     @Test

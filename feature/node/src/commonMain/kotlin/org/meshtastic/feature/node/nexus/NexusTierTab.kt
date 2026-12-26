@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -272,6 +273,7 @@ private fun TierReadingCard(reading: NexusTierReading) {
 }
 
 @Composable
+@ReadOnlyComposable
 private fun protocolColors(protocol: NexusTierProtocol?): Pair<Color, Color> {
     val scheme = MaterialTheme.colorScheme
     return when (protocol) {

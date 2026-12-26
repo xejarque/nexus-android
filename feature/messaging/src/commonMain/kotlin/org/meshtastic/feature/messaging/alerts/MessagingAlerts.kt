@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
+import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.MeshCoreChannel
 import org.meshtastic.core.model.MeshProfile
 import org.meshtastic.core.model.NearbyChannel
@@ -56,8 +57,12 @@ import org.meshtastic.core.resources.sos_button
 import org.meshtastic.core.resources.sos_confirm
 import org.meshtastic.core.resources.sos_confirm_text
 import org.meshtastic.core.resources.sos_no_position
+import org.meshtastic.core.resources.sos_not_connected
+import org.meshtastic.core.resources.sos_old_position
 import org.meshtastic.core.resources.sos_title
 import org.meshtastic.core.ui.util.LocalMeshProfile
+import org.meshtastic.core.ui.util.formatPositionTime
+import org.meshtastic.proto.Position
 
 /** Above the chat list: the SOS button, when turned on, and the first channel heard nearby that the user lacks. */
 @Composable
@@ -67,8 +72,11 @@ fun MessagingAlerts(modifier: Modifier = Modifier, viewModel: MessagingAlertsVie
     Column(modifier = modifier.fillMaxWidth()) {
         if (sosEnabled) {
             val targets by viewModel.sosTargets.collectAsStateWithLifecycle()
+            val connection by viewModel.connectionState.collectAsStateWithLifecycle()
             SosButton(
                 targets = targets.filter { profile == null || it.profile == profile },
+                connected = connection == ConnectionState.Connected,
+                oldPosition = viewModel::oldPosition,
                 hasPosition = viewModel.position() != null,
                 preview = viewModel::sosText,
                 onSend = viewModel::sendSos,
@@ -108,6 +116,8 @@ private fun NearbyChannelCard(
 @Composable
 private fun SosButton(
     targets: List<SosTarget>,
+    connected: Boolean,
+    oldPosition: () -> Position?,
     hasPosition: Boolean,
     preview: (SosTarget) -> String,
     onSend: (SosTarget) -> Unit,
@@ -124,13 +134,15 @@ private fun SosButton(
     ) {
         Text(stringResource(Res.string.sos_button))
     }
-    if (asking) SosDialog(targets, hasPosition, preview, onSend, onDismiss = { asking = false })
+    if (asking) SosDialog(targets, connected, oldPosition, hasPosition, preview, onSend, onDismiss = { asking = false })
 }
 
 /** Nothing goes on the air until the user picks a channel and confirms. */
 @Composable
 private fun SosDialog(
     targets: List<SosTarget>,
+    connected: Boolean,
+    oldPosition: () -> Position?,
     hasPosition: Boolean,
     preview: (SosTarget) -> String,
     onSend: (SosTarget) -> Unit,
@@ -144,6 +156,15 @@ private fun SosDialog(
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(Res.string.sos_confirm_text))
+                if (!connected) {
+                    Text(stringResource(Res.string.sos_not_connected), color = MaterialTheme.colorScheme.error)
+                }
+                oldPosition()?.let {
+                    Text(
+                        stringResource(Res.string.sos_old_position, it.formatPositionTime()),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
                 if (!hasPosition) {
                     Text(stringResource(Res.string.sos_no_position), color = MaterialTheme.colorScheme.error)
                 }
@@ -164,7 +185,7 @@ private fun SosDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = chosen != null,
+                enabled = chosen != null && connected,
                 onClick = {
                     chosen?.let(onSend)
                     onDismiss()

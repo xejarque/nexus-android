@@ -18,12 +18,16 @@ package org.meshtastic.feature.node.jencore
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.core.annotation.KoinViewModel
@@ -76,6 +80,7 @@ class JenCoreViewModel(
     private val snackbarManager: SnackbarManager,
     uiPrefs: UiPrefs,
     private val resolveUiText: suspend (UiText) -> String = { it.resolve() },
+    computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
     /** Latest ADVERT per MeshCore public key from the raw tunnel. */
@@ -107,6 +112,9 @@ class JenCoreViewModel(
                     it.time
                 }
         }
+            // Every new packet decrypts the raw backlog again, which is too much for the main thread.
+            .conflate()
+            .flowOn(computeDispatcher)
             .stateInWhileSubscribed(initialValue = emptyList())
 
     /** When the newest raw tunnel frame arrived, or null when none is stored. */

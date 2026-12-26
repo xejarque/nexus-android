@@ -22,10 +22,13 @@ import dev.mokkery.every
 import dev.mokkery.mock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import okio.ByteString.Companion.decodeHex
 import org.meshtastic.core.common.di.ApplicationCoroutineScope
 import org.meshtastic.core.model.CompanionData
@@ -77,6 +80,7 @@ class MeshCoreObserverImplTest {
 
     private val session = FakeSession()
     private var logins = 0
+    private var time = 0L
 
     private val packet =
         RawTunnelPacket(
@@ -99,7 +103,7 @@ class MeshCoreObserverImplTest {
         val companion = mock<MeshCoreCompanionRepository>(MockMode.autofill)
         every { companion.data } returns MutableStateFlow(CompanionData())
         val scope = object : ApplicationCoroutineScope, CoroutineScope by backgroundScope {}
-        return MeshCoreObserverImpl(FakeStore(), lazyOf(companion), scope, connector) { 0L }
+        return MeshCoreObserverImpl(FakeStore(), lazyOf(companion), scope, connector) { time }
     }
 
     private val working = ObserverConnector {
@@ -165,5 +169,33 @@ class MeshCoreObserverImplTest {
 
         assertEquals(1, logins)
         assertEquals(ObserverState.FAILED, observer.state.value)
+    }
+
+    @Test
+    fun aBrokerThatDoesNotAnswerInTimeDoesNotStopTheObserver() = runTest {
+        val observer = observer {
+            logins++
+            if (logins == 1) withTimeout(TIMEOUT_MILLIS) { awaitCancellation() }
+            session
+        }
+        observer.save(enabled)
+        runCurrent()
+
+        observer.publish(packet)
+        advanceTimeBy(TIMEOUT_MILLIS + 1)
+        runCurrent()
+        assertEquals(ObserverState.FAILED, observer.state.value)
+
+        time = AFTER_RETRY_DELAY_MILLIS
+        observer.publish(packet)
+        runCurrent()
+
+        assertEquals(2, logins)
+        assertEquals(ObserverState.CONNECTED, observer.state.value)
+    }
+
+    private companion object {
+        const val TIMEOUT_MILLIS = 1_000L
+        const val AFTER_RETRY_DELAY_MILLIS = 60_000L
     }
 }

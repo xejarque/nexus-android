@@ -42,6 +42,9 @@ class MeshCoreCompanionFileImpl(dataDir: File = File(desktopDataDir())) : MeshCo
         }
     }
 
+    override fun setAside(): Boolean =
+        File(dir, FILE).renameTo(File(dir, "$FILE.unreadable-${System.currentTimeMillis()}"))
+
     private companion object {
         const val DIR = "meshcore"
         const val FILE = "companion.json"

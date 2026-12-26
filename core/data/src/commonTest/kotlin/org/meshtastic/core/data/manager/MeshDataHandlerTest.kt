@@ -39,6 +39,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import okio.ByteString.Companion.toByteString
 import org.meshtastic.core.common.di.asServiceScope
+import org.meshtastic.core.common.util.nowMillis
 import org.meshtastic.core.model.ContactSettings
 import org.meshtastic.core.model.DataPacket
 import org.meshtastic.core.model.MessageStatus
@@ -110,6 +111,7 @@ class MeshDataHandlerTest {
     private val adminPacketHandler: AdminPacketHandler = mock(MockMode.autofill)
     private val remoteShellHandler: RemoteShellHandler = mock(MockMode.autofill)
     private val radioInterfaceService: RadioInterfaceService = mock(MockMode.autofill)
+    private val sosEnabled = MutableStateFlow(false)
     private val session = RadioSessionContext(generation = 7L, address = "tcp:test")
 
     private fun testLease(session: RadioSessionContext): RadioSessionLease = object : RadioSessionLease {
@@ -166,7 +168,8 @@ class MeshDataHandlerTest {
                 radioConfigRepository = radioConfigRepository,
                 phoneChannels = lazy { mock<org.meshtastic.core.repository.PhoneChannelRepository>(MockMode.autofill) },
                 meshCoreTapbacks = org.meshtastic.core.repository.MeshCoreTapbacks.None,
-                meshCoreToolsPrefs = mock(MockMode.autofill) { every { sosEnabled } returns MutableStateFlow(false) },
+                meshCoreToolsPrefs =
+                mock(MockMode.autofill) { every { sosEnabled } returns this@MeshDataHandlerTest.sosEnabled },
                 messageFilter = messageFilter,
                 storeForwardHandler = storeForwardHandler,
                 telemetryHandler = telemetryHandler,
@@ -1144,6 +1147,63 @@ class MeshDataHandlerTest {
         handler.handleReceivedData(packet, myNodeNum)
 
         verify { telemetryHandler.handleTelemetry(packet, any(), myNodeNum, session) }
+    }
+
+    // --- SOS alarm ---
+
+    /** Whether an SOS stamped [time] rings the alarm. */
+    private fun TestScope.sosRings(time: Long, live: Boolean = false, senderMuted: Boolean = false): Boolean {
+        sosEnabled.value = true
+        val packet =
+            MeshPacket.Builder()
+                .also { wb ->
+                    wb.id = 43
+                    wb.from = 456
+                    wb.decoded = Data.Builder().also { it.portnum = PortNum.TEXT_MESSAGE_APP }.build()
+                }
+                .build()
+        every { dataMapper.toDataPacket(packet) } returns
+            DataPacket(
+                id = 43,
+                from = "!remote",
+                to = NodeAddress.ID_BROADCAST,
+                bytes = "🆘 SOS 1.0,2.0".encodeToByteArray().toByteString(),
+                dataType = PortNum.TEXT_MESSAGE_APP.value,
+                time = time,
+                isLiveAlert = live,
+            )
+        everySuspend { packetRepository.getContactSettings(any()) } returns ContactSettings(contactKey = "test")
+        every { messageFilter.shouldFilter(any(), any()) } returns false
+        val user = User.Builder().also { it.id = "!remote" }.also { it.long_name = "Remote" }.build()
+        every { nodeManager.getNodeById("!remote") } returns Node(num = 456, user = user, isMuted = senderMuted)
+        var rang = false
+        everySuspend { serviceNotifications.showAlertNotification(any(), any(), any()) } calls { rang = true }
+
+        handler.handleReceivedData(packet, 123)
+        advanceUntilIdle()
+        return rang
+    }
+
+    @Test
+    fun `a recent SOS rings and one that waited for an hour does not`() = testScope.runTest {
+        assertTrue(sosRings(time = nowMillis))
+        assertEquals(false, sosRings(time = nowMillis - HOUR_MS))
+    }
+
+    @Test fun `an SOS without a receive time rings`() = testScope.runTest { assertTrue(sosRings(time = 0)) }
+
+    @Test
+    fun `a live SOS rings however slow its sender's clock is`() = testScope.runTest {
+        assertTrue(sosRings(time = nowMillis - HOUR_MS, live = true))
+    }
+
+    @Test
+    fun `a muted node cannot ring the SOS alarm`() = testScope.runTest {
+        assertEquals(false, sosRings(time = nowMillis, senderMuted = true))
+    }
+
+    private companion object {
+        const val HOUR_MS = 60 * 60 * 1000L
     }
 
     // --- Text message handling ---

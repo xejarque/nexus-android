@@ -17,15 +17,18 @@
 package org.meshtastic.feature.messaging.alerts
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
+import co.touchlab.kermit.Logger
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.launch
 import okio.ByteString.Companion.decodeHex
 import org.koin.core.annotation.KoinViewModel
 import org.meshtastic.core.common.util.ioDispatcher
+import org.meshtastic.core.common.util.nowMillis
+import org.meshtastic.core.common.util.safeCatching
+import org.meshtastic.core.model.Channel
+import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.MESHCORE_KNOWN_CHANNELS
 import org.meshtastic.core.model.MeshCoreChannel
 import org.meshtastic.core.model.MeshCoreSos
@@ -35,6 +38,9 @@ import org.meshtastic.core.model.NodeAddress
 import org.meshtastic.core.model.RawTunnelKind
 import org.meshtastic.core.model.findNearbyChannels
 import org.meshtastic.core.model.meshProfileOfChannelName
+import org.meshtastic.core.model.util.TimeConstants
+import org.meshtastic.core.model.util.isChannelPlaceholder
+import org.meshtastic.core.repository.ConnectionStateProvider
 import org.meshtastic.core.repository.JenCoreRawRepository
 import org.meshtastic.core.repository.MeshCoreToolsPrefs
 import org.meshtastic.core.repository.NodeRepository
@@ -42,13 +48,24 @@ import org.meshtastic.core.repository.PhoneChannelRadio
 import org.meshtastic.core.repository.PhoneChannelRepository
 import org.meshtastic.core.repository.RadioConfigRepository
 import org.meshtastic.core.repository.UiPrefs
+import org.meshtastic.core.repository.usecase.SendMessageOutcome
 import org.meshtastic.core.repository.usecase.SendMessageUseCase
+import org.meshtastic.core.resources.Res
+import org.meshtastic.core.resources.UiText
+import org.meshtastic.core.resources.sos_not_connected
+import org.meshtastic.core.resources.sos_not_sent
+import org.meshtastic.core.ui.util.SnackbarManager
+import org.meshtastic.core.ui.viewmodel.safeLaunch
 import org.meshtastic.core.ui.viewmodel.stateInWhileSubscribed
+import org.meshtastic.feature.messaging.MessagingUiTextResolver
 import org.meshtastic.proto.ChannelSet
+import org.meshtastic.proto.Config
+import org.meshtastic.proto.Position
 
 /** A channel an SOS can be sent to. */
 data class SosTarget(val contactKey: String, val name: String, val profile: MeshProfile)
 
+@Suppress("LongParameterList")
 @KoinViewModel
 class MessagingAlertsViewModel(
     rawRepository: JenCoreRawRepository,
@@ -58,7 +75,11 @@ class MessagingAlertsViewModel(
     uiPrefs: UiPrefs,
     private val nodeRepository: NodeRepository,
     private val sendMessageUseCase: SendMessageUseCase,
+    connectionStateProvider: ConnectionStateProvider,
+    private val snackbarManager: SnackbarManager,
 ) : ViewModel() {
+    val connectionState: StateFlow<ConnectionState> = connectionStateProvider.connectionState
+
     val sosEnabled: StateFlow<Boolean> = toolsPrefs.sosEnabled
 
     /** MeshCore channels heard on the air that the user could add; empty on a radio that cannot carry them. */
@@ -106,19 +127,23 @@ class MessagingAlertsViewModel(
         }
             .stateInWhileSubscribed(initialValue = emptyList())
 
-    private fun radioTargets(channelSet: ChannelSet): List<SosTarget> =
-        channelSet.settings.mapIndexedNotNull { index, settings ->
-            // Slot 0 may be nameless; other nameless slots are free.
-            if (index > 0 && settings.name.isEmpty()) return@mapIndexedNotNull null
+    private fun radioTargets(channelSet: ChannelSet): List<SosTarget> {
+        val lora = channelSet.lora_config ?: Config.LoRaConfig.Builder().build()
+        return channelSet.settings.mapIndexedNotNull { index, settings ->
+            // Slot 0 is always a channel; past it, a slot with neither name nor key is free.
+            val free = settings.isChannelPlaceholder()
+            if (index > 0 && free) return@mapIndexedNotNull null
             SosTarget(
                 contactKey = "$index${NodeAddress.ID_BROADCAST}",
-                name = settings.name.ifEmpty { "#0" },
+                // A nameless channel goes by its modem preset, as everywhere else in the app.
+                name = if (free && !lora.use_preset) "#0" else Channel(settings, lora).name,
                 profile = settings.name.meshProfileOfChannelName(),
             )
         }
+    }
 
     fun add(channel: MeshCoreChannel) {
-        viewModelScope.launch { phoneChannels.addMeshCore(channel.name, channel.key.hex()) }
+        safeLaunch(tag = "addNearbyChannel") { phoneChannels.addMeshCore(channel.name, channel.key.hex()) }
     }
 
     fun ignore(channel: MeshCoreChannel) = toolsPrefs.ignoreChannel(channel.name)
@@ -127,16 +152,36 @@ class MessagingAlertsViewModel(
     fun position(): Pair<Double, Double>? =
         nodeRepository.ourNodeInfo.value?.takeIf { it.validPosition != null }?.let { it.latitude to it.longitude }
 
+    /** Our position when it is too old, or of unknown age, to be sent without saying so; null when it is recent. */
+    fun oldPosition(): Position? = nodeRepository.ourNodeInfo.value?.validPosition?.takeIf {
+        nowMillis - it.time * TimeConstants.MS_PER_SEC > OLD_POSITION_MS
+    }
+
     fun sosText(target: SosTarget): String = MeshCoreSos.text(position(), target.profile)
 
-    /** Only ever called after the user confirmed the dialog. */
+    /**
+     * Only ever called after the user confirmed the dialog. Without a radio nothing is queued: it would go out at some
+     * later time with today's position, while the user believes help is on its way.
+     */
     fun sendSos(target: SosTarget) {
-        viewModelScope.launch { sendMessageUseCase(sosText(target), target.contactKey) }
+        safeLaunch(tag = "sendSos") {
+            val connected = connectionState.value == ConnectionState.Connected
+            val queued =
+                connected &&
+                    safeCatching { sendMessageUseCase(sosText(target), target.contactKey) }
+                        .onFailure { Logger.e(it) { "SOS could not be sent" } }
+                        .getOrNull() is SendMessageOutcome.Queued
+            if (!queued) {
+                val reason = if (connected) Res.string.sos_not_sent else Res.string.sos_not_connected
+                snackbarManager.showSnackbar(MessagingUiTextResolver.resolve(UiText.Resource(reason)))
+            }
+        }
     }
 
     private fun String.decodeHexOrEmpty() = runCatching { decodeHex() }.getOrDefault(okio.ByteString.EMPTY)
 
     private companion object {
         const val SCANNED_PACKETS = 200
+        const val OLD_POSITION_MS = 15 * 60 * 1000L
     }
 }

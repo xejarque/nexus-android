@@ -103,6 +103,53 @@ class RepeaterAdminEngineTest {
         )
     }
 
+    private fun signedIn() = engine().also {
+        it.open(contact())
+        it.login(repeaterKey, "password")
+        it.receive(loginOk.decodeHex())
+    }
+
+    @Test
+    fun `an answered command keeps the route once its wait ends`() {
+        val engine = signedIn()
+        val cli = assertNotNull(engine.cli(repeaterKey, "ver"))
+        assertTrue(cli.wait.direct)
+        engine.receive(cliAnswer.decodeHex())
+
+        assertFalse(engine.timeOut(repeaterKey, cli.wait))
+        assertNotNull(engine.sessions.value.getValue(repeaterKey).route)
+
+        val unanswered = assertNotNull(engine.cli(repeaterKey, "clock"))
+        assertTrue(engine.timeOut(repeaterKey, unanswered.wait))
+        assertNull(engine.sessions.value.getValue(repeaterKey).route)
+    }
+
+    @Test
+    fun `a key stays masked when another command is sent before its reply`() {
+        val engine = signedIn()
+        engine.cli(repeaterKey, "get prv.key")
+        engine.cli(repeaterKey, "ver")
+
+        repeat(2) { engine.receive(cliAnswer.decodeHex()) }
+        engine.cli(repeaterKey, "ver")
+        engine.receive(cliAnswer.decodeHex())
+
+        val replies = engine.sessions.value.getValue(repeaterKey).console.filterNot { it.outgoing }
+        assertEquals(listOf(true, true, false), replies.map { it.secret })
+    }
+
+    @Test
+    fun `a secret reply that never came stops masking after a while`() {
+        val engine = signedIn()
+        engine.cli(repeaterKey, "get prv.key")
+
+        now += 6 * 60_000L
+        engine.cli(repeaterKey, "ver")
+        engine.receive(cliAnswer.decodeHex())
+
+        assertFalse(engine.sessions.value.getValue(repeaterKey).console.last().secret)
+    }
+
     @Test
     fun `an unanswered login ends as no answer and a late status wait does not touch a newer one`() {
         val engine = engine()

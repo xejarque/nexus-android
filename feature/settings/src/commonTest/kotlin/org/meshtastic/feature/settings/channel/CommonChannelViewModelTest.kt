@@ -18,12 +18,15 @@ package org.meshtastic.feature.settings.channel
 
 import app.cash.turbine.test
 import dev.mokkery.MockMode
+import dev.mokkery.answering.calls
 import dev.mokkery.answering.returns
 import dev.mokkery.every
+import dev.mokkery.everySuspend
 import dev.mokkery.matcher.any
 import dev.mokkery.mock
 import dev.mokkery.verify
 import io.kotest.matchers.shouldBe
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,9 +36,11 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import org.meshtastic.core.model.ConnectionState
 import org.meshtastic.core.model.util.withOnWirePrecision
 import org.meshtastic.core.repository.PlatformAnalytics
 import org.meshtastic.core.repository.RadioConfigRepository
+import org.meshtastic.core.repository.RadioController
 import org.meshtastic.core.testing.FakeRadioConfigRepository
 import org.meshtastic.core.testing.FakeRadioController
 import org.meshtastic.core.ui.util.SnackbarManager
@@ -111,6 +116,26 @@ abstract class CommonChannelViewModelTest {
         runCurrent()
 
         assertEquals(true, viewModel.requestChannelSet.value != null)
+    }
+
+    @Test
+    fun `a channel added while another is being written does not take its slot`() = runTest(testDispatcher) {
+        fun named(name: String) = ChannelSettings.Builder().also { it.name = name }.build()
+        val repository = FakeRadioConfigRepository()
+        repository.setChannelSet(ChannelSet.Builder().also { it.settings = listOf(named("Primary")) }.build())
+        val firstWrite = CompletableDeferred<Unit>()
+        val slowRadio: RadioController =
+            mock(MockMode.autofill) {
+                every { connectionState } returns MutableStateFlow(ConnectionState.Connected)
+                everySuspend { editLocalSettings(any()) } calls { firstWrite.await() }
+            }
+        val writer = ChannelViewModel(slowRadio, repository, analytics, snackbarManager)
+
+        writer.editSlots { it + named("Family") }
+        writer.editSlots { it + named("Work") }
+        firstWrite.complete(Unit)
+
+        assertEquals(listOf("Primary", "Family", "Work"), repository.currentChannelSet.settings.map { it.name })
     }
 
     @Test
