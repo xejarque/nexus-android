@@ -232,6 +232,8 @@ fun MessageItem(
     onShowRoutes: (() -> Unit)? = null,
     /** Null when the message has no packet id or Meshview is disabled. */
     onViewOnMeshview: (() -> Unit)? = null,
+    /** Null unless this is a MeshCore channel message. */
+    onViewOnAnalyzer: (() -> Unit)? = null,
     /** Null unless this is a direct conversation and starting a game is possible. */
     onOpenGames: (() -> Unit)? = null,
     onOpenMines: (() -> Unit)? = null,
@@ -348,6 +350,13 @@ fun MessageItem(
                         },
                         onViewOnMeshview =
                         onViewOnMeshview?.let { callback ->
+                            {
+                                activeSheet = null
+                                callback()
+                            }
+                        },
+                        onViewOnAnalyzer =
+                        onViewOnAnalyzer?.let { callback ->
                             {
                                 activeSheet = null
                                 callback()

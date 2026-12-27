@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copiar a core/resources/src/commonMain/composeResources/values-es/meshtacore_analyzer.xml -->
+<resources>
+    <string name="observer_iata_auto">Automática</string>
+    <string name="observer_iata_detected">Automática (%1$s)</string>
+    <string name="observer_password_bundled">Incluida en la app</string>
+    <string name="intro_observer_title">Comparte lo que oye tu radio</string>
+    <string name="intro_observer_body">MeshCore Catalunya dibuja su mapa en vivo y su analyzer con lo que publican los observers. La región sale de tu ubicación y puedes cambiarlo después en los ajustes del observer MQTT.</string>
+    <string name="intro_observer_publish">Publicar</string>
+    <string name="intro_observer_decline">No publicar</string>
+    <string name="analyzer_view">Ver en Analyzer</string>
+    <string name="analyzer_loading">Buscando el mensaje…</string>
+    <string name="analyzer_not_found">El analyzer no tiene este mensaje. Puede que aún no haya llegado, o que sea demasiado antiguo para encontrarlo en este canal.</string>
+    <string name="analyzer_offline">No se ha podido conectar con el analyzer.</string>
+    <string name="analyzer_totals">Recepciones: %1$d · Observers: %2$d</string>
+    <string name="analyzer_reach">Rutas distintas: %1$d · Máximo: %2$d saltos</string>
+    <string name="analyzer_direct">Oído directamente</string>
+    <string name="analyzer_hops">Saltos: %1$d</string>
+    <string name="analyzer_observers">Quién lo oyó</string>
+    <string name="analyzer_open_map">Ruta en el mapa</string>
+    <string name="analyzer_open_map_hint">Pulsa ALL allí para ver todas las rutas</string>
+    <string name="analyzer_open_packet">Detalle del paquete</string>
+    <string name="analyzer_open_trace">Grafo de saltos</string>
+    <string name="analyzer_open_channel">Historial del canal</string>
+    <string name="analyzer_replay">Repetir salto a salto</string>
+    <string name="analyzer_open_browser">Abrir en el navegador</string>
+</resources>

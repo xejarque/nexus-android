@@ -18,6 +18,7 @@ package org.meshtastic.feature.node.jencore
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -55,7 +56,10 @@ import org.meshtastic.core.resources.observer_auth_token
 import org.meshtastic.core.resources.observer_enable
 import org.meshtastic.core.resources.observer_host
 import org.meshtastic.core.resources.observer_iata
+import org.meshtastic.core.resources.observer_iata_auto
+import org.meshtastic.core.resources.observer_iata_detected
 import org.meshtastic.core.resources.observer_password
+import org.meshtastic.core.resources.observer_password_bundled
 import org.meshtastic.core.resources.observer_port
 import org.meshtastic.core.resources.observer_state_connected
 import org.meshtastic.core.resources.observer_state_failed
@@ -83,8 +87,11 @@ internal fun ObserverBar(viewModel: ObserverViewModel = koinViewModel()) {
     }
     if (editing) {
         val saved by viewModel.settings.collectAsStateWithLifecycle()
+        val region by viewModel.radioRegion.collectAsStateWithLifecycle(null)
         ObserverDialog(
             saved = saved,
+            region = region,
+            hasBundledPassword = viewModel.hasBundledPassword,
             onSave = {
                 viewModel.save(it)
                 editing = false
@@ -105,7 +112,13 @@ private fun stateLabel(state: ObserverState): String = stringResource(
 )
 
 @Composable
-private fun ObserverDialog(saved: ObserverSettings, onSave: (ObserverSettings) -> Unit, onDismiss: () -> Unit) {
+private fun ObserverDialog(
+    saved: ObserverSettings,
+    region: String?,
+    hasBundledPassword: Boolean,
+    onSave: (ObserverSettings) -> Unit,
+    onDismiss: () -> Unit,
+) {
     // Not saveable on purpose: the password must not end up in the saved instance state.
     var draft by remember { mutableStateOf(saved) }
     var port by remember { mutableStateOf(saved.port.toString()) }
@@ -130,13 +143,14 @@ private fun ObserverDialog(saved: ObserverSettings, onSave: (ObserverSettings) -
                 BrokerFields(
                     draft = draft,
                     port = port,
+                    region = region,
                     onDraft = {
                         if (it.port != draft.port) port = it.port.toString()
                         draft = it
                     },
                     onPort = { port = it },
                 )
-                SignInFields(draft = draft, onDraft = { draft = it })
+                SignInFields(draft = draft, hasBundledPassword = hasBundledPassword, onDraft = { draft = it })
             }
         },
         confirmButton = {
@@ -153,11 +167,22 @@ private fun ObserverDialog(saved: ObserverSettings, onSave: (ObserverSettings) -
 private fun BrokerFields(
     draft: ObserverSettings,
     port: String,
+    region: String?,
     onDraft: (ObserverSettings) -> Unit,
     onPort: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = draft.host == ObserverSettings.CATMESH_HOST,
+                onClick = { onDraft(draft.forCatMesh()) },
+                label = { Text("MeshCore.cat") },
+            )
+            FilterChip(
+                selected = draft.host == ObserverSettings.CATMESH_TOKEN_HOST,
+                onClick = { onDraft(draft.forCatMeshToken()) },
+                label = { Text("MeshCore.cat token") },
+            )
             FilterChip(
                 selected = draft.host == ObserverSettings.LETSMESH_EU,
                 onClick = { onDraft(draft.forLetsMesh(ObserverSettings.LETSMESH_EU)) },
@@ -183,14 +208,17 @@ private fun BrokerFields(
                 label = { Text(stringResource(Res.string.observer_websocket)) },
             )
         }
-        Field(stringResource(Res.string.observer_iata), draft.iata) {
+        val automatic =
+            region?.let { stringResource(Res.string.observer_iata_detected, it) }
+                ?: stringResource(Res.string.observer_iata_auto)
+        Field(stringResource(Res.string.observer_iata), draft.iata, placeholder = automatic) {
             onDraft(draft.copy(iata = it.filter(Char::isLetter).take(IATA_LENGTH).uppercase()))
         }
     }
 }
 
 @Composable
-private fun SignInFields(draft: ObserverSettings, onDraft: (ObserverSettings) -> Unit) {
+private fun SignInFields(draft: ObserverSettings, hasBundledPassword: Boolean, onDraft: (ObserverSettings) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
@@ -212,6 +240,12 @@ private fun SignInFields(draft: ObserverSettings, onDraft: (ObserverSettings) ->
                 value = draft.password,
                 onValueChange = { onDraft(draft.copy(password = it)) },
                 label = { Text(stringResource(Res.string.observer_password)) },
+                placeholder =
+                if (hasBundledPassword && draft.usesBundledPassword) {
+                    { Text(stringResource(Res.string.observer_password_bundled)) }
+                } else {
+                    null
+                },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -222,11 +256,18 @@ private fun SignInFields(draft: ObserverSettings, onDraft: (ObserverSettings) ->
 }
 
 @Composable
-private fun Field(label: String, value: String, keyboard: KeyboardType = KeyboardType.Text, onValue: (String) -> Unit) {
+private fun Field(
+    label: String,
+    value: String,
+    keyboard: KeyboardType = KeyboardType.Text,
+    placeholder: String? = null,
+    onValue: (String) -> Unit,
+) {
     OutlinedTextField(
         value = value,
         onValueChange = onValue,
         label = { Text(label) },
+        placeholder = placeholder?.let { { Text(it) } },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, autoCorrectEnabled = false),
         modifier = Modifier.fillMaxWidth(),

@@ -41,6 +41,8 @@ data class MeshCoreEcho(
     val snr: Float?,
     /** Every distinct way a copy arrived, in the order heard. */
     val routes: List<MessageRoute> = emptyList(),
+    /** MeshCore's hash of the packet in lower-case hex, the id analyzers know it by; see [meshCorePacketHash]. */
+    val packetHash: String = "",
 )
 
 /** Raw channel messages by their text, to find the one behind a bridged JC message. */
@@ -99,6 +101,7 @@ class MeshCoreEchoes(private val byText: Map<String, List<MeshCoreEcho>>) {
                             rssi = first.rssi,
                             snr = first.snr,
                             routes = routesOf(sorted.map { it.first to it.second }),
+                            packetHash = meshCorePacketHash(info).hex(),
                         )
                     }
             return MeshCoreEchoes(echoes.groupBy { it.text.trim() })

@@ -73,6 +73,7 @@ import org.meshtastic.core.resources.action_show_message_status
 import org.meshtastic.core.resources.action_toggle_translation
 import org.meshtastic.core.resources.action_translate_message
 import org.meshtastic.core.resources.action_view_on_meshview
+import org.meshtastic.core.resources.analyzer_view
 import org.meshtastic.core.resources.chess_play
 import org.meshtastic.core.resources.copy
 import org.meshtastic.core.resources.delete
@@ -133,6 +134,8 @@ fun MessageActionsContent(
     onStatus: () -> Unit,
     /** Null when the message has no packet id or Meshview is disabled, which hides the row. */
     onViewOnMeshview: (() -> Unit)? = null,
+    /** Null unless this is a MeshCore channel message, which hides the row. */
+    onViewOnAnalyzer: (() -> Unit)? = null,
     /** Null when the message has no packet id to tie routes to. */
     onShowRoutes: (() -> Unit)? = null,
     /** Null outside a direct conversation. */
@@ -232,6 +235,21 @@ fun MessageActionsContent(
         )
 
         ShowRoutesAction(onShowRoutes)
+
+        if (onViewOnAnalyzer != null) {
+            ListItem(
+                headlineContent = { Text(stringResource(Res.string.analyzer_view)) },
+                leadingContent = {
+                    Icon(MeshtasticIcons.Language, contentDescription = stringResource(Res.string.analyzer_view))
+                },
+                modifier =
+                Modifier.clickable(
+                    onClickLabel = stringResource(Res.string.analyzer_view),
+                    role = Role.Button,
+                    onClick = onViewOnAnalyzer,
+                ),
+            )
+        }
 
         if (onViewOnMeshview != null) {
             ListItem(

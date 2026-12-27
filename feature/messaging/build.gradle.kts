@@ -45,6 +45,7 @@ kotlin {
             implementation(projects.core.datastore)
             implementation(projects.core.model)
             implementation(projects.core.navigation)
+            implementation(projects.core.network)
             implementation(libs.meshtastic.protobufs)
             implementation(projects.core.repository)
             implementation(projects.core.resources)

@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.action_view_on_meshview
+import org.meshtastic.core.resources.analyzer_view
 import org.meshtastic.core.resources.getString
 import org.meshtastic.core.ui.theme.AppTheme
 import kotlin.test.Test
@@ -48,17 +49,36 @@ class MessageActionsContentTest {
 
         assertEquals(1, opened)
     }
+
+    @Test
+    fun `analyzer row is hidden when no callback is supplied`() = runComposeUiTest {
+        setContent { AppTheme { TestMessageActionsContent() } }
+
+        onNodeWithText(getString(Res.string.analyzer_view)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `analyzer row invokes the callback`() = runComposeUiTest {
+        var opened = 0
+        setContent { AppTheme { TestMessageActionsContent(onViewOnAnalyzer = { opened++ }) } }
+
+        onNodeWithText(getString(Res.string.analyzer_view)).assertIsDisplayed().performClick()
+
+        assertEquals(1, opened)
+    }
 }
 
 @Composable
-private fun TestMessageActionsContent(onViewOnMeshview: (() -> Unit)? = null) = MessageActionsContent(
-    quickEmojis = emptyList(),
-    onReply = {},
-    onReact = {},
-    onMoreReactions = {},
-    onCopy = {},
-    onViewOnMeshview = onViewOnMeshview,
-    onSelect = {},
-    onDelete = {},
-    onStatus = {},
-)
+private fun TestMessageActionsContent(onViewOnMeshview: (() -> Unit)? = null, onViewOnAnalyzer: (() -> Unit)? = null) =
+    MessageActionsContent(
+        quickEmojis = emptyList(),
+        onReply = {},
+        onReact = {},
+        onMoreReactions = {},
+        onCopy = {},
+        onViewOnMeshview = onViewOnMeshview,
+        onViewOnAnalyzer = onViewOnAnalyzer,
+        onSelect = {},
+        onDelete = {},
+        onStatus = {},
+    )

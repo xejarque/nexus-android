@@ -68,6 +68,8 @@ class MeshCoreEchoTest {
         assertEquals("#madrid", echo?.channel)
         assertEquals("Hill", echo?.sender)
         assertEquals(2, echo?.copies)
+        // Every copy has the same hash, whatever path it took.
+        assertEquals(meshCorePacketHash(MeshCoreFrameParser.parse(far)!!).hex(), echo?.packetHash)
         assertEquals(listOf("a1", "b2"), echo?.path?.map { it.hex() })
         assertEquals(4, echo?.longestPath)
         assertEquals(-90, echo?.rssi)

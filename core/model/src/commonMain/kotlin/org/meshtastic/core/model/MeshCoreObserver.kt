@@ -45,14 +45,26 @@ data class ObserverSettings(
     val port: Int = DEFAULT_TLS_PORT,
     val tls: Boolean = true,
     val webSocket: Boolean = false,
-    /** Three-letter airport code that groups observers by region. */
+    /** Three-letter airport code that groups observers by region; empty takes the nearest one, see [nearestIata]. */
     val iata: String = "",
     val auth: ObserverAuth = ObserverAuth.PASSWORD,
     val username: String = "",
     val password: String = "",
 ) {
     val isValid: Boolean
-        get() = host.isNotBlank() && "://" !in host && port in 1..MAX_PORT && IATA.matches(iata)
+        get() = host.isNotBlank() && "://" !in host && port in 1..MAX_PORT && (iata.isEmpty() || IATA.matches(iata))
+
+    /**
+     * Signs in to the Catalunya broker with the password bundled in the build. Only over TLS to that very host, so the
+     * password is never sent anywhere else.
+     */
+    val usesBundledPassword: Boolean
+        get() =
+            auth == ObserverAuth.PASSWORD &&
+                password.isEmpty() &&
+                tls &&
+                host == CATMESH_HOST &&
+                username == CATMESH_USERNAME
 
     val address: String
         get() =
@@ -66,13 +78,39 @@ data class ObserverSettings(
 
     /** These settings pointed at the LetsMesh broker on [host]. */
     fun forLetsMesh(host: String): ObserverSettings =
-        copy(host = host, port = LETSMESH_PORT, tls = true, webSocket = true, auth = ObserverAuth.TOKEN)
+        copy(host = host, port = WEB_SOCKET_TLS_PORT, tls = true, webSocket = true, auth = ObserverAuth.TOKEN)
+
+    /** These settings pointed at the main broker of MeshCore Catalunya. */
+    fun forCatMesh(): ObserverSettings = copy(
+        host = CATMESH_HOST,
+        port = DEFAULT_TLS_PORT,
+        tls = true,
+        webSocket = false,
+        auth = ObserverAuth.PASSWORD,
+        username = CATMESH_USERNAME,
+        password = "",
+    )
+
+    /** These settings pointed at the Catalunya broker that takes a signed token, so it needs no password. */
+    fun forCatMeshToken(): ObserverSettings = forLetsMesh(CATMESH_TOKEN_HOST)
 
     companion object {
         const val DEFAULT_TLS_PORT = 8883
         const val LETSMESH_EU = "mqtt-eu-v1.letsmesh.net"
         const val LETSMESH_US = "mqtt-us-v1.letsmesh.net"
-        private const val LETSMESH_PORT = 443
+        const val CATMESH_HOST = "broker.livemap-meshcorecat.com"
+        const val CATMESH_TOKEN_HOST = "meshbroker.livemap-meshcorecat.com"
+        const val CATMESH_USERNAME = "cat-pub"
+        private const val WEB_SOCKET_TLS_PORT = 443
+
+        /**
+         * What a fresh install starts with. The class defaults stay blank and off: stored settings leave out fields
+         * equal to them, so changing a default would rewrite what a user saved.
+         */
+        fun initial(hasBundledPassword: Boolean): ObserverSettings = ObserverSettings(enabled = true).let {
+            if (hasBundledPassword) it.forCatMesh() else it.forCatMeshToken()
+        }
+
         private const val MAX_PORT = 65_535
         private const val WEB_SOCKET_PATH = "/mqtt"
         private val IATA = Regex("^[A-Z]{3}$")
@@ -89,7 +127,7 @@ enum class ObserverState {
 
 /** The broker messages of one observer, as meshcoretomqtt writes them. */
 class ObserverMessages(
-    iata: String,
+    val iata: String,
     private val originName: String,
     publicKeyHex: String,
     private val timeZone: TimeZone = TimeZone.currentSystemDefault(),

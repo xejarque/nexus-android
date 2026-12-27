@@ -116,6 +116,31 @@ class MeshCoreObserverTest {
     }
 
     @Test
+    fun anEmptyRegionMeansAutomatic() {
+        assertTrue(ObserverSettings(host = "broker.example").isValid)
+    }
+
+    @Test
+    fun theNearestAirportNamesTheRegion() {
+        assertEquals("BCN", nearestIata(41.39, 2.17))
+        assertEquals("REU", nearestIata(41.12, 1.25))
+        assertEquals("GRO", nearestIata(41.98, 2.82))
+        assertEquals("ILD", nearestIata(41.62, 0.63))
+        assertNull(nearestIata(0.0, 0.0))
+        assertNull(nearestIata(52.52, 13.40))
+    }
+
+    @Test
+    fun theBundledPasswordOnlyGoesToTheCatalunyaBrokerOverTls() {
+        val preset = ObserverSettings().forCatMesh()
+
+        assertTrue(preset.usesBundledPassword)
+        assertFalse(preset.copy(tls = false).usesBundledPassword)
+        assertFalse(preset.copy(host = "broker.example").usesBundledPassword)
+        assertFalse(preset.copy(password = "own").usesBundledPassword)
+    }
+
+    @Test
     fun theLetsMeshPresetUsesSecureWebSocketAndTokens() {
         val settings = ObserverSettings().forLetsMesh(ObserverSettings.LETSMESH_EU)
 

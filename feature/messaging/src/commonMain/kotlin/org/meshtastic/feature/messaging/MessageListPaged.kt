@@ -156,6 +156,23 @@ internal data class MessageListPagedState(
     val meshCoreRoutes: Map<Int, List<MessageRoute>> = emptyMap(),
 )
 
+/** What the analyzer needs to find [message]; null outside a MeshCore channel. */
+private fun analyzerQuery(message: Message, state: MessageListPagedState): AnalyzerQuery? {
+    val channel = state.meshCoreChannelName ?: return null
+    val author = if (message.fromLocal) state.ourNode else message.node
+    return AnalyzerQuery(
+        channel = channel,
+        text = message.text,
+        sender = author?.user?.long_name?.removeSuffix(MESHCORE_NAME_SUFFIX),
+        fromLocal = message.fromLocal,
+        atMillis = message.receivedTime,
+        packetHash = state.meshCoreEchoes.find(message.text, message.receivedTime, channel)?.packetHash,
+    )
+}
+
+/** What tells a MeshCore node apart from the Meshtastic one of the same name; it is not part of the name on air. */
+private const val MESHCORE_NAME_SUFFIX = " (MC)"
+
 @Composable
 private fun PagedMessageStatusDialog(
     message: Message,
@@ -241,6 +258,13 @@ internal fun MessageListPaged(
         PagedMessageRoutesDialog(message, state, isDirectMessageConversation) { showRoutesDialog = null }
     }
 
+    var showAnalyzer by remember { mutableStateOf<Message?>(null) }
+    showAnalyzer?.let { message ->
+        analyzerQuery(message, state)?.let { query ->
+            MessageAnalyzerSheet(query = query, names = state.meshCoreNames, onDismiss = { showAnalyzer = null })
+        }
+    }
+
     val reactorNames =
         remember(state.nodes) { state.nodes.filter { it.hasDisplayName }.associate { it.user.id to it.displayName } }
 
@@ -263,7 +287,7 @@ internal fun MessageListPaged(
     val coroutineScope = rememberCoroutineScope()
 
     // Disable auto-scroll when any dialog is open to prevent list jumping
-    val hasDialogOpen = showStatusDialog != null || showReactionDialog != null || showRoutesDialog != null
+    val hasDialogOpen = listOf(showStatusDialog, showReactionDialog, showRoutesDialog, showAnalyzer).any { it != null }
 
     // Track unread count based on scroll position
     UpdateUnreadCountPaged(listState = listState, messages = state.messages, onUnreadChange = handlers.onUnreadChanged)
@@ -287,13 +311,14 @@ internal fun MessageListPaged(
         isDirectMessageConversation = isDirectMessageConversation,
         onShowStatusDialog = { showStatusDialog = it },
         onShowRoutes = { showRoutesDialog = it },
+        onShowAnalyzer = { showAnalyzer = it },
         onShowReactions = { showReactionDialog = it },
         modifier = modifier,
         quickEmojis = quickEmojis,
     )
 }
 
-@Suppress("LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
 @Composable
 private fun MessageListPagedContent(
     listState: LazyListState,
@@ -306,9 +331,10 @@ private fun MessageListPagedContent(
     isDirectMessageConversation: Boolean,
     onShowStatusDialog: (Message) -> Unit,
     onShowRoutes: (Message) -> Unit,
+    onShowAnalyzer: (Message) -> Unit,
     onShowReactions: (List<Reaction>) -> Unit,
-    modifier: Modifier = Modifier,
     quickEmojis: List<String>,
+    modifier: Modifier = Modifier,
 ) {
     // Calculate unread divider position using snapshot to avoid side-effects and improve performance
     // Optimized: Use full snapshot index to correctly match LazyColumn index range
@@ -395,6 +421,7 @@ private fun MessageListPagedContent(
                                 listState = listState,
                                 onShowStatusDialog = onShowStatusDialog,
                                 onShowRoutes = onShowRoutes,
+                                onShowAnalyzer = onShowAnalyzer,
                                 onShowReactions = onShowReactions,
                                 showUserName = !hasSamePrev,
                                 hasSamePrev = hasSamePrev,
@@ -417,6 +444,7 @@ private fun MessageListPagedContent(
                             listState = listState,
                             onShowStatusDialog = onShowStatusDialog,
                             onShowRoutes = onShowRoutes,
+                            onShowAnalyzer = onShowAnalyzer,
                             onShowReactions = onShowReactions,
                             modifier = itemModifier,
                             showUserName = !hasSamePrev,
@@ -464,6 +492,7 @@ private fun RenderPagedChatMessageRow(
     listState: LazyListState,
     onShowStatusDialog: (Message) -> Unit,
     onShowRoutes: (Message) -> Unit,
+    onShowAnalyzer: (Message) -> Unit,
     onShowReactions: (List<Reaction>) -> Unit,
     modifier: Modifier = Modifier,
     showUserName: Boolean,
@@ -563,9 +592,13 @@ private fun RenderPagedChatMessageRow(
         onShowRoutes = message.takeIf { it.packetId != 0 }?.let { { onShowRoutes(it) } },
         onViewOnMeshview =
         handlers.onViewOnMeshview
-            // Meshview indexes Meshtastic packets only; a bridged JenCore message has no entry there.
-            ?.takeIf { message.packetId != 0 && message.jenCoreFlags == null }
+            // Meshview indexes Meshtastic packets only; a MeshCore or bridged JenCore message has no entry there.
+            ?.takeIf { !isMeshCore && message.packetId != 0 && message.jenCoreFlags == null }
             ?.let { callback -> { callback(message.packetId) } },
+        onViewOnAnalyzer =
+        { onShowAnalyzer(message) }.takeIf {
+            isMeshCore && !isDirectMessageConversation && state.meshCoreChannelName != null
+        },
         onOpenGames = handlers.onOpenGames,
         onOpenMines = handlers.onOpenMines,
         onOpenFleet = handlers.onOpenFleet,

@@ -25,12 +25,15 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import okio.ByteString.Companion.decodeHex
 import org.koin.core.annotation.Single
+import org.meshtastic.core.common.BuildConfigProvider
 import org.meshtastic.core.common.di.ApplicationCoroutineScope
 import org.meshtastic.core.common.util.nowMillis
 import org.meshtastic.core.common.util.safeCatching
@@ -42,28 +45,40 @@ import org.meshtastic.core.model.ObserverState
 import org.meshtastic.core.model.RawTunnelPacket
 import org.meshtastic.core.model.meshCoreAuthToken
 import org.meshtastic.core.model.meshCoreTokenUsername
+import org.meshtastic.core.model.nearestIata
 import org.meshtastic.core.repository.MeshCoreAdminStore
 import org.meshtastic.core.repository.MeshCoreCompanionRepository
 import org.meshtastic.core.repository.MeshCoreObserver
+import org.meshtastic.core.repository.NodeRepository
+import org.meshtastic.core.repository.PhoneLocationProvider
 
 /**
  * The broker session is opened by the first frame after the observer is turned on and reopened by a later one when it
- * dropped. Frames wait in a short queue that loses the oldest ones, so a slow broker never holds up the radio.
+ * dropped or the region changed. Frames wait in a short queue that loses the oldest ones, so a slow broker never holds
+ * up the radio. Without a written region it takes the airport nearest to the radio, else to the phone, and publishes
+ * nothing while neither has a position.
  */
 @Single(binds = [MeshCoreObserver::class])
 class MeshCoreObserverImpl(
     private val store: MeshCoreAdminStore,
     private val companion: Lazy<MeshCoreCompanionRepository>,
+    private val nodeRepository: Lazy<NodeRepository>,
+    private val phoneLocation: Lazy<PhoneLocationProvider>,
+    private val buildConfig: BuildConfigProvider,
     private val scope: ApplicationCoroutineScope,
 ) : MeshCoreObserver {
 
+    @Suppress("LongParameterList")
     internal constructor(
         store: MeshCoreAdminStore,
         companion: Lazy<MeshCoreCompanionRepository>,
+        nodeRepository: Lazy<NodeRepository>,
+        phoneLocation: Lazy<PhoneLocationProvider>,
+        buildConfig: BuildConfigProvider,
         scope: ApplicationCoroutineScope,
         connector: ObserverConnector,
         now: () -> Long,
-    ) : this(store, companion, scope) {
+    ) : this(store, companion, nodeRepository, phoneLocation, buildConfig, scope) {
         this.connector = connector
         this.now = now
     }
@@ -82,6 +97,8 @@ class MeshCoreObserverImpl(
     private var session: ObserverSession? = null
     private var messages: ObserverMessages? = null
     private var retryAt = 0L
+    private var phoneRegion: String? = null
+    private var phoneAskedAt: Long? = null
 
     init {
         scope.launch { for (packet in queue) send(packet) }
@@ -94,6 +111,7 @@ class MeshCoreObserverImpl(
             lock.withLock {
                 disconnect()
                 retryAt = 0
+                phoneAskedAt = null
                 _state.value = idleState(settings)
             }
         }
@@ -107,7 +125,10 @@ class MeshCoreObserverImpl(
         val settings = _settings.value
         if (!settings.enabled || !settings.isValid) return@withLock
         val failure = failureOf {
-            val open = session?.takeIf { it.isConnected } ?: reconnect(settings) ?: return@withLock
+            val region = settings.iata.ifEmpty { radioRegion() ?: phoneRegion() ?: return@withLock }
+            // A radio that moved to another region announces itself again under its topics.
+            if (messages?.let { it.iata != region } == true) disconnect()
+            val open = session?.takeIf { it.isConnected } ?: reconnect(settings, region) ?: return@withLock
             val format = messages ?: return@withLock
             format.packet(packet)?.let { open.publish(format.packetsTopic, it) }
         }
@@ -131,14 +152,32 @@ class MeshCoreObserverImpl(
         e
     }
 
+    private fun radioRegion(): String? {
+        val node = nodeRepository.value.ourNodeInfo.value?.takeIf { it.validPosition != null } ?: return null
+        return nearestIata(node.latitude, node.longitude)
+    }
+
+    /** One fix from the phone, asked again only after a while: every frame would keep the GPS on. */
+    private suspend fun phoneRegion(): String? {
+        val askedAt = phoneAskedAt
+        if (askedAt != null && now() - askedAt < PHONE_REFRESH_MILLIS) return phoneRegion
+        phoneAskedAt = now()
+        val state =
+            withTimeoutOrNull(PHONE_FIX_TIMEOUT_MILLIS) {
+                phoneLocation.value.locationUpdates().first { it.hasFix || !it.permissionGranted }
+            }
+        state?.location?.let { phoneRegion = nearestIata(it.latitude, it.longitude) }
+        return phoneRegion
+    }
+
     @Suppress("ReturnCount")
-    private suspend fun reconnect(settings: ObserverSettings): ObserverSession? {
+    private suspend fun reconnect(settings: ObserverSettings, region: String): ObserverSession? {
         if (now() < retryAt) return null
         disconnect()
         val identity = identity() ?: return null
         val publicKeyHex = identity.publicKey.hex()
         val name = companion.value.data.value.profile.name.ifBlank { "observer-${publicKeyHex.take(NAME_KEY_CHARS)}" }
-        val format = ObserverMessages(settings.iata, name, publicKeyHex)
+        val format = ObserverMessages(region, name, publicKeyHex)
         val useToken = settings.auth == ObserverAuth.TOKEN
         val opened =
             connector.connect(
@@ -147,10 +186,10 @@ class MeshCoreObserverImpl(
                     clientId = "meshcore-observer-${publicKeyHex.take(CLIENT_ID_KEY_CHARS)}",
                     username = if (useToken) meshCoreTokenUsername(publicKeyHex) else settings.username,
                     password =
-                    if (useToken) {
-                        meshCoreAuthToken(identity, settings.host.trim(), now() / MILLIS_PER_SECOND)
-                    } else {
-                        settings.password
+                    when {
+                        useToken -> meshCoreAuthToken(identity, settings.host.trim(), now() / MILLIS_PER_SECOND)
+                        settings.usesBundledPassword -> buildConfig.catMeshMqttPassword
+                        else -> settings.password
                     },
                     statusTopic = format.statusTopic,
                     offlineMessage = format.status(online = false, nowMillis = now()),
@@ -181,10 +220,16 @@ class MeshCoreObserverImpl(
         MeshCoreIdentity.restore(it.publicKeyHex.decodeHex(), it.privateKeyHex.decodeHex())
     }
 
-    private fun load(): ObserverSettings = safeCatching {
-        store.observerSettings()?.let { Json.decodeFromString(ObserverSettings.serializer(), it) }
+    /** A store that cannot be read leaves the observer off; one with nothing in it is a fresh install. */
+    private fun load(): ObserverSettings {
+        val stored = safeCatching { store.observerSettings() }
+        val text = stored.getOrNull()
+        return when {
+            text != null -> safeCatching { Json.decodeFromString(ObserverSettings.serializer(), text) }.getOrNull()
+            stored.isSuccess -> ObserverSettings.initial(buildConfig.catMeshMqttPassword.isNotEmpty())
+            else -> null
+        } ?: ObserverSettings()
     }
-        .getOrNull() ?: ObserverSettings()
 
     private fun idleState(settings: ObserverSettings) =
         if (settings.enabled) ObserverState.WAITING else ObserverState.OFF
@@ -192,6 +237,8 @@ class MeshCoreObserverImpl(
     private companion object {
         const val QUEUE_SIZE = 64
         const val RETRY_AFTER_MILLIS = 30_000L
+        const val PHONE_REFRESH_MILLIS = 10 * 60_000L
+        const val PHONE_FIX_TIMEOUT_MILLIS = 5_000L
         const val MILLIS_PER_SECOND = 1000L
         const val NAME_KEY_CHARS = 8
         const val CLIENT_ID_KEY_CHARS = 16

@@ -17,14 +17,30 @@
 package org.meshtastic.feature.node.jencore
 
 import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.flow.map
 import org.koin.core.annotation.KoinViewModel
+import org.meshtastic.core.common.BuildConfigProvider
 import org.meshtastic.core.model.ObserverSettings
+import org.meshtastic.core.model.nearestIata
 import org.meshtastic.core.repository.MeshCoreObserver
+import org.meshtastic.core.repository.NodeRepository
 
 @KoinViewModel
-class ObserverViewModel(private val observer: MeshCoreObserver) : ViewModel() {
+class ObserverViewModel(
+    private val observer: MeshCoreObserver,
+    nodeRepository: NodeRepository,
+    buildConfig: BuildConfigProvider,
+) : ViewModel() {
     val settings = observer.settings
     val state = observer.state
+
+    /** The region the radio's position gives, for the automatic choice; null without one. */
+    val radioRegion =
+        nodeRepository.ourNodeInfo.map { node ->
+            node?.takeIf { it.validPosition != null }?.let { nearestIata(it.latitude, it.longitude) }
+        }
+
+    val hasBundledPassword = buildConfig.catMeshMqttPassword.isNotEmpty()
 
     fun save(settings: ObserverSettings) = observer.save(settings)
 }

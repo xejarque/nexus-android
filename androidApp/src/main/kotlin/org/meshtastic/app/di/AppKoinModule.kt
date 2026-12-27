@@ -131,6 +131,7 @@ class AppKoinModule {
         override val absoluteMinFwVersion: String = org.meshtastic.app.BuildConfig.ABS_MIN_FW_VERSION
         override val minFwVersion: String = org.meshtastic.app.BuildConfig.MIN_FW_VERSION
         override val giphyApiKey: String = org.meshtastic.app.BuildConfig.GIPHY_API_KEY
+        override val catMeshMqttPassword: String = org.meshtastic.app.BuildConfig.CATMESH_MQTT_PASSWORD
     }
 
     @Single fun provideWorkManager(context: Application): WorkManager = WorkManager.getInstance(context)

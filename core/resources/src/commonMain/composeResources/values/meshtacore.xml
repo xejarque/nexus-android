@@ -20,4 +20,27 @@
     <string name="mc_style_minimal">Minimal</string>
     <string name="mc_style_title">MeshtaCore themes</string>
     <string name="mc_style_modes">Standard modes</string>
+    <string name="observer_iata_auto">Automatic</string>
+    <string name="observer_iata_detected">Automatic (%1$s)</string>
+    <string name="observer_password_bundled">Included in this app</string>
+    <string name="intro_observer_title">Share what your radio hears</string>
+    <string name="intro_observer_body">MeshCore Catalunya draws its live map and analyzer from what observers publish. The region comes from your location, and you can change this later in the MQTT observer settings.</string>
+    <string name="intro_observer_publish">Publish</string>
+    <string name="intro_observer_decline">Don\'t publish</string>
+    <string name="analyzer_view">View on Analyzer</string>
+    <string name="analyzer_loading">Looking for the message…</string>
+    <string name="analyzer_not_found">The analyzer does not have this message. It may not have arrived yet, or it is too old to be found on this channel.</string>
+    <string name="analyzer_offline">The analyzer could not be reached.</string>
+    <string name="analyzer_totals">Receptions: %1$d · Observers: %2$d</string>
+    <string name="analyzer_reach">Different routes: %1$d · Longest: %2$d hops</string>
+    <string name="analyzer_direct">Heard directly</string>
+    <string name="analyzer_hops">Hops: %1$d</string>
+    <string name="analyzer_observers">Who heard it</string>
+    <string name="analyzer_open_map">Route on the map</string>
+    <string name="analyzer_open_map_hint">Press ALL there to see every route</string>
+    <string name="analyzer_open_packet">Packet details</string>
+    <string name="analyzer_open_trace">Hop graph</string>
+    <string name="analyzer_open_channel">Channel history</string>
+    <string name="analyzer_replay">Replay hop by hop</string>
+    <string name="analyzer_open_browser">Open in browser</string>
 </resources>

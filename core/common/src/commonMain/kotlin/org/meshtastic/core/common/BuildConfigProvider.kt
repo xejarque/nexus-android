@@ -45,4 +45,8 @@ interface BuildConfigProvider {
     /** The Giphy API key this build was made with; empty where none is bundled. */
     val giphyApiKey: String
         get() = ""
+
+    /** The password of the MeshCore Catalunya broker this build was made with; empty where none is bundled. */
+    val catMeshMqttPassword: String
+        get() = ""
 }
