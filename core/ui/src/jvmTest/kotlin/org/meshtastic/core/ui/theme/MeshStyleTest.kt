@@ -27,7 +27,9 @@ import kotlin.test.assertTrue
 class MeshStyleTest {
     @Test
     fun defaultsAndExistingModesHaveDistinctIds() {
-        assertEquals(MeshStyle.Minimal, MeshStyle.forMode(DEFAULT_THEME))
+        assertEquals(MeshStyle.Kiekr, MeshStyle.forMode(DEFAULT_THEME))
+        // Stored by everyone who picked Minimal, so it must not move with the default.
+        assertEquals(MeshStyle.Minimal, MeshStyle.forMode(106))
         assertEquals(MeshStyle.Aurora, MeshStyle.forMode(101))
         listOf(-1, MODE_LIGHT, MODE_DARK, MODE_DYNAMIC).forEach { assertNull(MeshStyle.forMode(it)) }
         MeshStyle.entries.forEach { assertEquals(it, MeshStyle.forMode(it.mode)) }

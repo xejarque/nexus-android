@@ -25,7 +25,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import org.jetbrains.compose.resources.StringResource
-import org.meshtastic.core.repository.DEFAULT_THEME
 import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.mc_style_aurora
 import org.meshtastic.core.resources.mc_style_ember
@@ -65,6 +64,7 @@ private val GlacierPanel = Color(0xFFDFEDF8)
 private val GlacierPrimary = Color(0xFF005AA4)
 private val GlacierSecondary = Color(0xFF006B6B)
 private val GlacierTertiary = Color(0xFF6744AA)
+private const val MINIMAL_MODE = 106
 private const val KIEKR_MINIMAL_MODE = 107
 private val MinimalBase = Color(0xFF0F0F10)
 private val MinimalPanel = Color(0xFF26262A)
@@ -82,7 +82,7 @@ enum class MeshStyle(
     val minimal: Boolean = false,
 ) {
     Minimal(
-        DEFAULT_THEME,
+        MINIMAL_MODE,
         Res.string.mc_style_minimal,
         true,
         palette(MinimalBase, MinimalPanel, MinimalPrimary, MinimalSecondary, MinimalTertiary),

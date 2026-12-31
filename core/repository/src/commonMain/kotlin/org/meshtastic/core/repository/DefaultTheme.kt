@@ -16,5 +16,5 @@
  */
 package org.meshtastic.core.repository
 
-/** Stable persisted id for Minimal, used until the user picks a theme. A stored choice always wins. */
-const val DEFAULT_THEME = 106
+/** Stable persisted id for Kiekr, used until the user picks a theme. A stored choice always wins. */
+const val DEFAULT_THEME = 102
