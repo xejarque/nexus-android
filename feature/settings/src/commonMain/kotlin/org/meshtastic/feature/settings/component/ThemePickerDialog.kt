@@ -31,31 +31,17 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-@file:Suppress("MatchingDeclarationName")
-
 package org.meshtastic.feature.settings.component
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import org.jetbrains.compose.resources.StringResource
+import androidx.compose.ui.Modifier
 import org.jetbrains.compose.resources.stringResource
 import org.meshtastic.core.resources.Res
 import org.meshtastic.core.resources.choose_theme
-import org.meshtastic.core.resources.dynamic
-import org.meshtastic.core.resources.theme_dark
-import org.meshtastic.core.resources.theme_light
-import org.meshtastic.core.resources.theme_system
+import org.meshtastic.core.ui.component.MeshThemeChoices
 import org.meshtastic.core.ui.component.MeshtasticDialog
-import org.meshtastic.core.ui.theme.MODE_DARK
-import org.meshtastic.core.ui.theme.MODE_DYNAMIC
-import org.meshtastic.core.ui.theme.MODE_LIGHT
-
-/** Theme modes that match AppCompatDelegate constants for cross-platform use. */
-enum class ThemeOption(val label: StringResource, val mode: Int) {
-    DYNAMIC(label = Res.string.dynamic, mode = MODE_DYNAMIC),
-    LIGHT(label = Res.string.theme_light, mode = MODE_LIGHT),
-    DARK(label = Res.string.theme_dark, mode = MODE_DARK),
-    SYSTEM(label = Res.string.theme_system, mode = -1), // AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-}
 
 /** Shared dialog for picking a theme option. Used by both Android and Desktop settings screens. */
 @Composable
@@ -64,10 +50,13 @@ fun ThemePickerDialog(onClickTheme: (Int) -> Unit, onDismiss: () -> Unit) {
         title = stringResource(Res.string.choose_theme),
         onDismiss = onDismiss,
         text = {
-            MeshThemeChoices { mode ->
-                onClickTheme(mode)
-                onDismiss()
-            }
+            MeshThemeChoices(
+                onChoose = { mode ->
+                    onClickTheme(mode)
+                    onDismiss()
+                },
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
         },
     )
 }

@@ -82,6 +82,11 @@ internal fun EntryProviderScope<NavKey>.introGraph(
         WelcomeScreen(onGetStarted = { navigateToNext(Welcome, permissions) })
     }
 
+    entry<ThemeChoice> {
+        val permissions = LocalIntroPermissions.current
+        ThemeScreen(onChoose = viewModel::setTheme, onContinue = { navigateToNext(ThemeChoice, permissions) })
+    }
+
     entry<Bluetooth> {
         val permissions = LocalIntroPermissions.current
         BluetoothScreen(

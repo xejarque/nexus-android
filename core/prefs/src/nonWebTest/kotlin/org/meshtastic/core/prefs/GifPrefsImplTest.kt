@@ -32,6 +32,7 @@ import org.meshtastic.core.prefs.gif.GifPrefsImpl
 import org.meshtastic.core.prefs.store.PrefsStore
 import org.meshtastic.core.prefs.store.asPrefsStore
 import org.meshtastic.core.prefs.store.booleanPrefsKey
+import org.meshtastic.core.prefs.store.stringPrefsKey
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -65,20 +66,25 @@ class GifPrefsImplTest {
         object : ApplicationCoroutineScope, CoroutineScope by scope {}
 
     @Test
-    fun `a received gif waits for a tap until the user says otherwise`() = testScope.runTest {
+    fun `a received gif loads by itself until the user says otherwise`() = testScope.runTest {
         val prefs = GifPrefsImpl(store().asUiDataStore(), applicationScope(backgroundScope))
-        runCurrent()
 
-        assertEquals(false, prefs.autoLoadEnabled.value)
+        assertEquals(true, prefs.autoLoadEnabled.first { it })
     }
 
     @Test
-    fun `a saved choice to load gifs by itself is kept`() = testScope.runTest {
+    fun `a saved choice to wait for a tap is kept`() = testScope.runTest {
         val dataStore = store()
-        dataStore.edit { it[booleanPrefsKey("gif-auto-load")] = true }
+        dataStore.edit {
+            it[booleanPrefsKey("gif-auto-load")] = false
+            it[stringPrefsKey("giphy-user-api-key")] = "stored"
+        }
 
         val prefs = GifPrefsImpl(dataStore.asUiDataStore(), applicationScope(backgroundScope))
+        // false is also the value before the store is read, so wait until the read has happened.
+        prefs.userApiKey.first { it == "stored" }
+        runCurrent()
 
-        assertEquals(true, prefs.autoLoadEnabled.first { it })
+        assertEquals(false, prefs.autoLoadEnabled.value)
     }
 }

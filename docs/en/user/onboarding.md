@@ -2,7 +2,7 @@
 title: Getting Started
 parent: User Guide
 nav_order: 1
-last_updated: 2026-11-15
+last_updated: 2026-12-31
 description: First-launch setup — permissions, onboarding flow, and next steps after connecting your node.
 aliases:
   - first-launch
@@ -31,6 +31,10 @@ The welcome screen introduces Meshtastic with three feature rows:
 Tap **Get started** to proceed through the setup flow.
 
 ![Welcome screen](../../assets/screenshots/onboarding_welcome.png)
+
+### Theme
+
+The next screen asks which theme you want: one of the MeshtaCore themes or a standard mode (dynamic, light, dark or system). Tap one to see it applied at once, then tap **Next**. You can change it later in **Settings**.
 
 ## Permissions
 

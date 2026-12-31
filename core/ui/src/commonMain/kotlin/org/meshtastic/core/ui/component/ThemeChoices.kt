@@ -1,4 +1,21 @@
 /*
+ * Copyright (c) 2026 Meshtastic LLC
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+/*
+ * Modified by Jentastic contributors in 2026; the git history has the details.
  * Copyright (c) 2026 Jentastic contributors
  *
  * This program is free software: you can redistribute it and/or modify
@@ -14,7 +31,9 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package org.meshtastic.feature.settings.component
+@file:Suppress("MatchingDeclarationName")
+
+package org.meshtastic.core.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,11 +45,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -42,20 +59,37 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.meshtastic.core.resources.Res
+import org.meshtastic.core.resources.dynamic
 import org.meshtastic.core.resources.mc_style_modes
 import org.meshtastic.core.resources.mc_style_title
+import org.meshtastic.core.resources.theme_dark
+import org.meshtastic.core.resources.theme_light
+import org.meshtastic.core.resources.theme_system
 import org.meshtastic.core.ui.icon.Check
 import org.meshtastic.core.ui.icon.MeshtasticIcons
 import org.meshtastic.core.ui.theme.LocalMeshThemeMode
+import org.meshtastic.core.ui.theme.MODE_DARK
+import org.meshtastic.core.ui.theme.MODE_DYNAMIC
+import org.meshtastic.core.ui.theme.MODE_LIGHT
 import org.meshtastic.core.ui.theme.MeshStyle
 
+/** Theme modes that match AppCompatDelegate constants for cross-platform use. */
+enum class ThemeOption(val label: StringResource, val mode: Int) {
+    DYNAMIC(label = Res.string.dynamic, mode = MODE_DYNAMIC),
+    LIGHT(label = Res.string.theme_light, mode = MODE_LIGHT),
+    DARK(label = Res.string.theme_dark, mode = MODE_DARK),
+    SYSTEM(label = Res.string.theme_system, mode = -1), // AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+}
+
+/** Every theme on offer, the current one marked. The caller provides any scrolling. */
 @Composable
-internal fun MeshThemeChoices(onChoose: (Int) -> Unit) {
+fun MeshThemeChoices(onChoose: (Int) -> Unit, modifier: Modifier = Modifier) {
     val current = LocalMeshThemeMode.current
     Column(
-        Modifier.verticalScroll(rememberScrollState()).selectableGroup(),
+        modifier.selectableGroup(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(stringResource(Res.string.mc_style_title), style = MaterialTheme.typography.labelLarge)

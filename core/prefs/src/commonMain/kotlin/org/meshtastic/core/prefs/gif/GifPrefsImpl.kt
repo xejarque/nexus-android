@@ -33,7 +33,7 @@ class GifPrefsImpl(private val dataStore: UiDataStore, private val scope: Applic
     override val autoLoadEnabled: StateFlow<Boolean> =
         dataStore.data
             .map { it[KEY_AUTO_LOAD] ?: AUTO_LOAD_BY_DEFAULT }
-            .stateIn(scope, SharingStarted.Eagerly, AUTO_LOAD_BY_DEFAULT)
+            .stateIn(scope, SharingStarted.Eagerly, false) // Nothing is fetched before the saved choice is read.
 
     override val userApiKey: StateFlow<String> =
         dataStore.data.map { it[KEY_USER_API_KEY].orEmpty() }.stateIn(scope, SharingStarted.Eagerly, "")
@@ -47,8 +47,9 @@ class GifPrefsImpl(private val dataStore: UiDataStore, private val scope: Applic
     }
 
     private companion object {
-        // Loading a GIF shows Giphy the phone's address, and anyone on a channel can send one.
-        const val AUTO_LOAD_BY_DEFAULT = false
+        // Loading a GIF shows Giphy the phone's address, and anyone on a channel can send one; the setting turns it
+        // off.
+        const val AUTO_LOAD_BY_DEFAULT = true
         val KEY_AUTO_LOAD = booleanPrefsKey("gif-auto-load")
         val KEY_USER_API_KEY = stringPrefsKey("giphy-user-api-key")
     }

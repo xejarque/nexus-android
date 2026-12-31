@@ -38,6 +38,8 @@ import org.meshtastic.core.model.ObserverSettings
 import org.meshtastic.core.model.ObserverState
 import org.meshtastic.core.model.RawTunnelPacket
 import org.meshtastic.core.repository.MeshCoreObserver
+import org.meshtastic.core.testing.FakeUiPrefs
+import org.meshtastic.core.ui.theme.MODE_LIGHT
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -63,11 +65,12 @@ class IntroViewModelTest {
     }
 
     private val observer = FakeObserver()
+    private val uiPrefs = FakeUiPrefs()
     private lateinit var viewModel: IntroViewModel
 
     @BeforeTest
     fun setUp() {
-        viewModel = IntroViewModel(lazyOf(observer))
+        viewModel = IntroViewModel(lazyOf(observer), uiPrefs)
     }
 
     @Test
@@ -85,15 +88,22 @@ class IntroViewModelTest {
     }
 
     @Test
-    fun testWelcomeNavigatesNextToBluetooth() {
-        val next = viewModel.getNextKey(Welcome, allPermissionsGranted = false)
-        assertEquals(Bluetooth, next)
+    fun testTheThemeIsAskedRightAfterWelcome() {
+        assertEquals(ThemeChoice, viewModel.getNextKey(Welcome, allPermissionsGranted = false))
+        assertEquals(Bluetooth, viewModel.getNextKey(ThemeChoice, allPermissionsGranted = false))
     }
 
     @Test
-    fun testWelcomeSkipsBluetoothOnHardwareWithoutIt() {
-        val next = viewModel.getNextKey(Welcome, allPermissionsGranted = false, bluetoothSupported = false)
+    fun testBluetoothIsSkippedOnHardwareWithoutIt() {
+        val next = viewModel.getNextKey(ThemeChoice, allPermissionsGranted = false, bluetoothSupported = false)
         assertEquals(Location, next)
+    }
+
+    @Test
+    fun testChoosingAThemeStoresIt() {
+        viewModel.setTheme(MODE_LIGHT)
+
+        assertEquals(MODE_LIGHT, uiPrefs.theme.value)
     }
 
     @Test

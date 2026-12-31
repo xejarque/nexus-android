@@ -37,10 +37,16 @@ import androidx.lifecycle.ViewModel
 import androidx.navigation3.runtime.NavKey
 import org.koin.core.annotation.KoinViewModel
 import org.meshtastic.core.repository.MeshCoreObserver
+import org.meshtastic.core.repository.UiPrefs
 
 /** ViewModel for the app introduction flow. */
 @KoinViewModel
-class IntroViewModel(private val observer: Lazy<MeshCoreObserver>) : ViewModel() {
+class IntroViewModel(private val observer: Lazy<MeshCoreObserver>, private val uiPrefs: UiPrefs) : ViewModel() {
+
+    /** Applies the theme picked on the theme page, at once. */
+    fun setTheme(mode: Int) {
+        uiPrefs.setTheme(mode)
+    }
 
     /** Stores what the user answered on the sharing page. */
     fun setMeshCoreSharing(enabled: Boolean) {
@@ -50,7 +56,7 @@ class IntroViewModel(private val observer: Lazy<MeshCoreObserver>) : ViewModel()
 
     /**
      * Determines the next navigation key based on the current key and the state of permissions. The flow hierarchy is:
-     * Core Connection -> Shared Location -> MeshCore sharing -> Notifications -> Done.
+     * Theme -> Core Connection -> Shared Location -> MeshCore sharing -> Notifications -> Done.
      *
      * @param bluetoothRequiresLocation true on API < 31, where BLE scanning is gated by ACCESS_FINE_LOCATION rather
      *   than the Android 12 "Nearby devices" permissions. There the Bluetooth screen has *already asked for the
@@ -73,7 +79,8 @@ class IntroViewModel(private val observer: Lazy<MeshCoreObserver>) : ViewModel()
     ): NavKey? {
         val afterLocation = if (meshCoreSharingAvailable) MeshCoreSharing else Notifications
         return when (currentKey) {
-            is Welcome -> if (bluetoothSupported) Bluetooth else Location
+            is Welcome -> ThemeChoice
+            is ThemeChoice -> if (bluetoothSupported) Bluetooth else Location
             is Bluetooth -> if (bluetoothRequiresLocation) afterLocation else Location
             is Location -> afterLocation
             is MeshCoreSharing -> Notifications

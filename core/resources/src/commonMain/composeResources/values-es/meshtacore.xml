@@ -14,6 +14,7 @@
     <string name="mc_style_ember">Brasa</string>
     <string name="mc_style_orchid">Orquídea</string>
     <string name="mc_style_glacier">Glaciar</string>
+    <string name="mc_intro_theme_body">Elige el aspecto que más te guste. Puedes cambiarlo más tarde en Ajustes.</string>
     <string name="mc_style_title">Temas de MeshtaCore</string>
     <string name="mc_style_modes">Modos estándar</string>
 </resources>

@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package org.meshtastic.feature.settings.component
+package org.meshtastic.core.ui.component
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +44,7 @@ class MeshThemeChoicesTest {
             var mode by remember { mutableIntStateOf(MeshStyle.Aurora.mode) }
             AppTheme(themeMode = mode) {
                 primary = MaterialTheme.colorScheme.primary
-                Surface(Modifier.width(288.dp)) { MeshThemeChoices { mode = it } }
+                Surface(Modifier.width(288.dp)) { MeshThemeChoices(onChoose = { mode = it }) }
             }
         }
         onNodeWithText("Aurora").assertIsSelected()

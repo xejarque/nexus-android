@@ -45,6 +45,9 @@ import kotlinx.serialization.modules.polymorphic
 
 @Serializable data object Welcome : IntroKey
 
+/** Which of the app's themes the user wants. */
+@Serializable data object ThemeChoice : IntroKey
+
 @Serializable data object Bluetooth : IntroKey
 
 @Serializable data object Location : IntroKey

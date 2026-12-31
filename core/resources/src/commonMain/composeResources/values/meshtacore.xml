@@ -18,6 +18,7 @@
     <string name="mc_style_orchid">Orchid</string>
     <string name="mc_style_glacier">Glacier</string>
     <string name="mc_style_minimal">Minimal</string>
+    <string name="mc_intro_theme_body">Pick the look you like best. You can change it later in Settings.</string>
     <string name="mc_style_title">MeshtaCore themes</string>
     <string name="mc_style_modes">Standard modes</string>
     <string name="observer_iata_auto">Automatic</string>
